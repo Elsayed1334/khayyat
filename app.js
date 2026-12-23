@@ -17,7 +17,7 @@
   document.head.appendChild(pageStyle);
 
   var S = load();
-  var view = { name: 'list', id: null, size: 'a4', q: '', pin: '', uid: null, day: null };
+  var view = { name: 'list', id: null, size: 'a4', q: '', pin: '', uid: null, day: null, filter: 'all' };
   var toastTimer = null;
   var deferredPrompt = null;
   window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); deferredPrompt = e; });
@@ -184,7 +184,10 @@
     S.invoices.forEach(function (x) { if (num(x.serial) > m) m = num(x.serial); });
     return m;
   }
-  function remaining(inv) { return num(inv.total) - num(inv.deposit); }
+  function remaining(inv) {
+    var paid = num(inv.deposit) + (inv.deliv ? num(inv.deliv.paid) : 0);
+    return num(inv.total) - paid;
+  }
   function normPhone(v) {
     var s = String(v || '').replace(/[^0-9]/g, '');
     if (s.indexOf('00966') === 0) s = s.slice(5);
@@ -236,6 +239,8 @@
   function filtered() {
     var q = view.q.trim().toLowerCase();
     var arr = S.invoices.slice().sort(function (a, b) { return num(b.serial) - num(a.serial); });
+    if (view.filter === 'open') arr = arr.filter(function (x) { return !isDelivered(x); });
+    else if (view.filter === 'done') arr = arr.filter(function (x) { return isDelivered(x); });
     if (!q) return arr;
     return arr.filter(function (x) {
       return String(x.serial).indexOf(q) > -1 ||
@@ -258,6 +263,7 @@
       '<article class="card">' +
         '<div class="card-top">' +
           '<span class="badge">#' + esc(inv.serial) + '</span>' +
+          (isDelivered(inv) ? '<span class="badge done">مسلَّمة</span>' : '') +
           '<span class="orig">أصلي: ' + esc(inv.origNo || '—') + '</span>' +
           '<span class="dates">فاتورة ' + hijri(inv.invDate) + ' هـ · تسليم ' + hijri(inv.delivDate) + ' هـ' +
             '<span class="dg2">' + fmtDate(inv.invDate) + ' · ' + fmtDate(inv.delivDate) + ' م</span></span>' +
@@ -265,6 +271,7 @@
         '<div class="card-body">' +
           '<div class="names">' +
             (inv.phone ? '<span>جوال الزبونة:</span> ' + esc(inv.phone) + ' ' : '') +
+            (inv.cust ? '<span>الزبونة:</span> ' + esc(inv.cust) + ' ' : '') +
             (inv.by ? '<span>الموظف:</span> ' + esc(inv.by) + ' ' : '') +
             '<span>الخياط:</span> ' + esc(inv.tailor || '—') +
             '<span>المعلم:</span> ' + esc(inv.teacher || '—') +
@@ -278,6 +285,9 @@
           '</div>' +
         '</div>' +
         '<div class="card-actions">' +
+          (isDelivered(inv)
+            ? '<button class="btn ghost sm" data-act="dprint" data-id="' + inv.id + '">سند التسليم</button>'
+            : '<button class="btn gold sm" data-act="deliv" data-id="' + inv.id + '">تسليم</button>') +
           '<button class="btn primary sm" data-act="print" data-id="' + inv.id + '">طباعة</button>' +
           '<button class="btn ghost sm" data-act="send" data-id="' + inv.id + '">إرسال للزبونة</button>' +
           (canEdit(inv) ? '<button class="btn ghost sm" data-act="edit" data-id="' + inv.id + '">تعديل</button>' : '') +
@@ -302,6 +312,11 @@
           '<div class="stat"><span>عدد الفواتير</span><b>' + S.invoices.length + '</b></div>' +
           '<div class="stat"><span>إجمالي المتبقي</span><b>' + money(dueTotal()) + ' <small>' + esc(cur()) + '</small></b></div>' +
         '</div>' +
+        '<div class="seg filterseg" id="filterSeg">' +
+          '<button data-filter="all" class="' + (view.filter === 'all' ? 'on' : '') + '">الكل</button>' +
+          '<button data-filter="open" class="' + (view.filter === 'open' ? 'on' : '') + '">غير مسلَّمة</button>' +
+          '<button data-filter="done" class="' + (view.filter === 'done' ? 'on' : '') + '">مسلَّمة</button>' +
+        '</div>' +
         '<div class="search"><span class="ico">🔍</span>' +
           '<input id="q" type="search" inputmode="search" placeholder="ابحث بالسيريال أو الرقم الأصلي أو الاسم أو الجوال" value="' + esc(view.q) + '"></div>' +
         '<div id="listBox">' + listHTML() + '</div>' +
@@ -316,6 +331,12 @@
       document.getElementById('listBox').innerHTML = listHTML();
     });
     document.getElementById('newInv').addEventListener('click', function () { openForm(null); });
+    document.getElementById('filterSeg').addEventListener('click', function (e) {
+      var b = e.target.closest('button[data-filter]');
+      if (!b) return;
+      view.filter = b.getAttribute('data-filter');
+      render();
+    });
   }
 
   /* ---------------- form ---------------- */
@@ -330,7 +351,7 @@
     var v = inv || {
       serial: nextSerial, origNo: '', invDate: todayISO(), delivDate: '',
       tailor: S.settings.tailor || '', teacher: S.settings.teacher || '', tech3: S.settings.tech3 || '',
-      total: '', deposit: ''
+      cust: '', total: '', deposit: ''
     };
 
     app.innerHTML = topbar('<button class="icon-btn" id="back" aria-label="رجوع">✕</button>') +
@@ -350,6 +371,8 @@
               '<input id="f_teacher" placeholder="اسم المعلم" value="' + esc(v.teacher) + '"></div>' +
             '<div class="field full"><label for="f_tech3">الفني الثالث</label>' +
               '<input id="f_tech3" placeholder="اسم الفني الثالث" value="' + esc(v.tech3) + '"></div>' +
+            '<div class="field"><label for="f_cust">اسم الزبونة (اختياري)</label>' +
+              '<input id="f_cust" placeholder="اسم الزبونة" value="' + esc(v.cust || '') + '"></div>' +
             '<div class="field full"><label for="f_phone">جوال الزبونة (اختياري — بيستخدم في الإرسال واتساب)</label>' +
               '<input id="f_phone" inputmode="tel" autocomplete="tel" placeholder="05xxxxxxxx" value="' + esc(v.phone || '') + '">' +
               '<p class="dhint" id="f_phone_h">' + (v.phone ? 'رقم صحيح: ' + esc(normPhone(v.phone)) : 'اكتب 10 أرقام تبدأ بـ 05') + '</p></div>' +
@@ -413,6 +436,7 @@
         tailor: document.getElementById('f_tailor').value.trim(),
         teacher: document.getElementById('f_teacher').value.trim(),
         tech3: document.getElementById('f_tech3').value.trim(),
+        cust: document.getElementById('f_cust').value.trim(),
         phone: normPhone(document.getElementById('f_phone').value),
         pay: document.getElementById('f_pay').value || 'cash',
         total: num(totalEl.value),
@@ -462,12 +486,12 @@
             '<div class="sh-shop">' + esc(shopName()) + '</div>' +
             '<div class="sh-sub">فاتورة خياطة</div>' +
           '</div>' +
-          '<div class="sh-serial"><div class="lbl">سيريال</div><div class="num">#' + esc(inv.serial) + '</div></div>' +
+          '<div class="sh-serial"><div class="lbl">رقم الفاتورة</div><div class="num">#' + esc(invNo(inv)) + '</div>' +
+            '<div class="sn">' + snLine(inv) + '</div></div>' +
         '</div>' +
-        '<div class="sh-meta">' +
+        '<div class="sh-meta" style="grid-template-columns:repeat(2,minmax(0,1fr))">' +
           '<div class="sh-box"><span>تاريخ الفاتورة</span>' + dateCell(inv.invDate) + '</div>' +
           '<div class="sh-box"><span>تاريخ التسليم</span>' + dateCell(inv.delivDate) + '</div>' +
-          '<div class="sh-box"><span>رقم الفاتورة الأصلي</span><b>' + esc(inv.origNo || '—') + '</b></div>' +
         '</div>' +
         '<div class="sh-staff">' +
           '<div class="sh-box"><span>اسم الخياط</span><b>' + esc(inv.tailor || '—') + '</b></div>' +
@@ -507,8 +531,8 @@
         '<div class="th-shop">' + esc(shopName()) + '</div>' +
         '<div class="th-sub">فاتورة خياطة</div>' +
         '<hr class="th-hr">' +
-        '<div class="th-serial"><div class="lbl">سيريال</div><div class="num">#' + esc(inv.serial) + '</div></div>' +
-        line('رقم الفاتورة الأصلي', inv.origNo) +
+        '<div class="th-serial"><div class="lbl">رقم الفاتورة</div><div class="num">#' + esc(invNo(inv)) + '</div>' +
+          '<div class="sn">' + snLine(inv) + '</div></div>' +
         dateLine('تاريخ الفاتورة', inv.invDate) +
         dateLine('تاريخ التسليم', inv.delivDate) +
         '<hr class="th-hr">' +
@@ -1062,20 +1086,35 @@
   function payLabel(p) { return p === 'net' ? 'شبكة' : (p === 'transfer' ? 'تحويل' : 'كاش'); }
   function dayStats(iso) {
     var invs = dayInv(iso).slice().sort(function (a, b) { return num(a.serial) - num(b.serial); });
-    var net = 0, cash = 0, tr = 0, total = 0, collected = 0;
+    var depCash = 0, depNet = 0, depTr = 0, total = 0, collected = 0;
     invs.forEach(function (x) {
       var paid = num(x.deposit), p = x.pay || 'cash';
       total += num(x.total); collected += paid;
-      if (p === 'net') net += paid;
-      else if (p === 'transfer') tr += paid;
-      else cash += paid;
+      if (p === 'net') depNet += paid;
+      else if (p === 'transfer') depTr += paid;
+      else depCash += paid;
     });
+    var dlvCash = 0, dlvNet = 0, dlvTr = 0, collectedDeliv = 0, dlvs = [];
+    S.invoices.forEach(function (x) {
+      if (!isDelivered(x) || x.deliv.date !== iso) return;
+      var paid = num(x.deliv.paid), p = x.deliv.pay || 'cash';
+      collectedDeliv += paid;
+      if (p === 'net') dlvNet += paid;
+      else if (p === 'transfer') dlvTr += paid;
+      else dlvCash += paid;
+      dlvs.push(x);
+    });
+    dlvs.sort(function (a, b) { return num(a.serial) - num(b.serial); });
     var exp = 0;
     dayRec(iso).expenses.forEach(function (e) { exp += num(e.amount); });
+    var cash = depCash + dlvCash, net = depNet + dlvNet, transfer = depTr + dlvTr;
     return {
-      iso: iso, invs: invs, count: invs.length, total: total, collected: collected,
-      net: net, cash: cash, transfer: tr, expenses: exp,
-      expectedCash: cash - exp, netToday: collected - exp
+      iso: iso, invs: invs, dlvs: dlvs, count: invs.length, delivCount: dlvs.length,
+      total: total, collected: collected, collectedDeliv: collectedDeliv,
+      depCash: depCash, depNet: depNet, depTr: depTr,
+      dlvCash: dlvCash, dlvNet: dlvNet, dlvTr: dlvTr,
+      cash: cash, net: net, transfer: transfer, expenses: exp,
+      expectedCash: cash - exp, netToday: collected + collectedDeliv - exp
     };
   }
   function shiftDay(iso, n) {
@@ -1142,12 +1181,23 @@
           '<div class="stat"><span>كاش</span><b>' + money(st.cash) + '</b></div>' +
           '<div class="stat"><span>تحويلات</span><b>' + money(st.transfer) + '</b></div>' +
           '<div class="stat"><span>المصاريف</span><b>' + money(st.expenses) + '</b></div>' +
-          '<div class="stat"><span>المحصّل (عربون)</span><b>' + money(st.collected) + '</b></div>' +
+          '<div class="stat"><span>عربون فواتير جديدة</span><b>' + money(st.collected) + '</b></div>' +
+          '<div class="stat"><span>تحصيل تسليمات</span><b>' + money(st.collectedDeliv) + '</b></div>' +
           '<div class="stat"><span>صافي اليوم</span><b>' + money(st.netToday) + '</b></div>' +
         '</div>' +
         '<div class="sect"><h3>فواتير اليوم</h3><div class="body">' +
           '<div class="exp-row hd"><span class="er-d">السيريال</span><span class="er-p">الدفع</span><span class="er-a">العربون</span><span class="er-w">الموظف</span></div>' +
           invRows +
+        '</div></div>' +
+        '<div class="sect"><h3>تسليمات اليوم (' + st.delivCount + ')</h3><div class="body">' +
+          (st.dlvs.length ? st.dlvs.map(function (x) {
+            return '<div class="exp-row inv">' +
+              '<span class="er-d">#' + esc(x.serial) + (x.cust ? ' · ' + esc(x.cust) : '') + '</span>' +
+              '<span class="er-p">' + payLabel(x.deliv.pay) + '</span>' +
+              '<span class="er-a">' + money(x.deliv.paid) + '</span>' +
+              '<span class="er-w">' + esc(x.deliv.to || '—') + '</span>' +
+              '</div>';
+          }).join('') : '<p class="note">مفيش تسليمات في اليوم ده.</p>') +
         '</div></div>' +
         '<div class="sect"><h3>مصاريف اليوم</h3><div class="body">' +
           expRows +
@@ -1228,7 +1278,7 @@
       if (ai.value === '') { toast('اكتب النقد الفعلي اللي في الدرج'); ai.focus(); return; }
       rec.close = {
         cash: st.cash, net: st.net, transfer: st.transfer, expenses: st.expenses,
-        collected: st.collected, netToday: st.netToday, expectedCash: st.expectedCash,
+        collected: st.collected, collectedDeliv: st.collectedDeliv, netToday: st.netToday, expectedCash: st.expectedCash,
         actual: num(ai.value), diff: num(ai.value) - st.expectedCash,
         count: st.count, by: (me() || {}).name || '', atText: fmtStamp(),
         at: new Date().toISOString()
@@ -1248,11 +1298,13 @@
     var c = cur();
     var rows = [
       ['عدد الفواتير', String(st.count)],
+      ['عدد التسليمات', String(st.delivCount || 0)],
       ['إجمالي الفواتير', money(st.total) + ' ' + c],
       ['شبكة (مدى/بطاقة)', money(st.net) + ' ' + c],
       ['كاش', money(st.cash) + ' ' + c],
       ['تحويلات', money(st.transfer) + ' ' + c],
-      ['المحصّل (عربون)', money(st.collected) + ' ' + c],
+      ['عربون فواتير جديدة', money(st.collected) + ' ' + c],
+      ['تحصيل تسليمات', money(st.collectedDeliv || 0) + ' ' + c],
       ['المصاريف', money(st.expenses) + ' ' + c],
       ['صافي اليوم', money(st.netToday) + ' ' + c],
       ['النقد المتوقع في الدرج', money(st.expectedCash) + ' ' + c]
@@ -1400,6 +1452,202 @@
   }
 
 
+  /* ---------------- delivery (تسليم) ---------------- */
+  function isDelivered(inv) { return !!(inv && inv.deliv && inv.deliv.date); }
+  function invNo(inv) { var o = String(inv.origNo || '').trim(); return o || String(inv.serial || ''); }
+  function snLine(inv) { return 'سيريال البرنامج: ' + esc(inv.serial); }
+  function delivInfo(inv) {
+    var d = (inv && inv.deliv) || {};
+    return {
+      date: d.date || inv.delivDate || '',
+      paid: num(d.paid),
+      pay: d.pay || 'cash',
+      to: d.to || '',
+      by: d.by || ''
+    };
+  }
+  function renderDeliv() {
+    var inv = getInv(view.id);
+    if (!inv) { backToList(); return; }
+    var d = delivInfo(inv);
+    var rem = remaining(inv);
+    var today = todayISO();
+    var initDate = isDelivered(inv) ? d.date : today;
+    var initPaid = isDelivered(inv) ? d.paid : rem;
+    app.innerHTML = topbar('<button class="icon-btn" id="back" aria-label="رجوع">✕</button>') +
+      '<main class="wrap narrow">' +
+        '<div class="card form">' +
+          '<div class="hd"><h2>تسليم فاتورة رقم ' + esc(inv.serial) + '</h2>' +
+            '<p>' + esc(inv.cust || 'زبونة') + (inv.phone ? ' — ' + esc(inv.phone) : '') +
+            ' · المتبقي قبل التسليم: <b>' + money(rem) + ' ' + esc(cur()) + '</b></p></div>' +
+          '<div class="form-grid">' +
+            dateFieldHTML('d_date', 'تاريخ التسليم', initDate) +
+            '<div class="field"><label for="d_paid">المبلغ المسدد الآن (' + esc(cur()) + ')</label>' +
+              '<input id="d_paid" type="number" inputmode="decimal" step="0.01" min="0" value="' + (initPaid === '' ? '' : num(initPaid)) + '">' +
+              '<p class="dhint" id="d_paid_h"></p></div>' +
+            '<div class="field"><label for="d_pay">طريقة الدفع</label><select id="d_pay">' +
+              '<option value="cash"' + (d.pay === 'cash' ? ' selected' : '') + '>كاش</option>' +
+              '<option value="net"' + (d.pay === 'net' ? ' selected' : '') + '>شبكة (مدى/بطاقة)</option>' +
+              '<option value="transfer"' + (d.pay === 'transfer' ? ' selected' : '') + '>تحويل</option>' +
+            '</select></div>' +
+            '<div class="field full"><label for="d_to">اسم المستلم (اختياري)</label>' +
+              '<input id="d_to" placeholder="مين استلم الطلب؟" value="' + esc(d.to) + '"></div>' +
+          '</div>' +
+          '<div class="remaining-box"><span>المتبقي بعد التسليم</span><b id="d_rem">' + money(rem) + ' ' + esc(cur()) + '</b></div>' +
+          '<div class="form-actions">' +
+            '<button class="btn primary" id="d_save">حفظ التسليم</button>' +
+            '<button class="btn gold" id="d_saveprint">حفظ وطباعة سند تسليم</button>' +
+            '<button class="btn ghost" id="d_cancel">رجوع</button>' +
+          '</div>' +
+        '</div>' +
+      '</main>';
+
+    var paidEl = document.getElementById('d_paid');
+    var remEl = document.getElementById('d_rem');
+    var hintEl = document.getElementById('d_paid_h');
+    function paint() {
+      var v = num(paidEl.value);
+      var left = num(inv.total) - num(inv.deposit) - v;
+      remEl.textContent = money(left) + ' ' + cur();
+      hintEl.textContent = v > rem ? 'أكبر من المتبقي (' + money(rem) + ')' : 'المتبقي قبل التسليم ' + money(rem) + ' ' + cur();
+    }
+    paidEl.addEventListener('input', paint);
+    paint();
+
+    function save(goPrint) {
+      var iso = document.getElementById('d_date').value;
+      if (!iso) { toast('اختار تاريخ التسليم'); return; }
+      inv.deliv = {
+        date: iso,
+        paid: num(paidEl.value),
+        pay: document.getElementById('d_pay').value || 'cash',
+        to: document.getElementById('d_to').value.trim(),
+        by: (me() || {}).name || '',
+        at: new Date().toISOString()
+      };
+      inv.delivDate = iso;
+      persist();
+      toast('تم تسجيل التسليم');
+      if (goPrint) { view.name = 'dprint'; view.size = 'a4'; render(); }
+      else { backToList(); }
+    }
+    document.getElementById('back').addEventListener('click', backToList);
+    document.getElementById('d_cancel').addEventListener('click', backToList);
+    document.getElementById('d_save').addEventListener('click', function () { save(false); });
+    document.getElementById('d_saveprint').addEventListener('click', function () { save(true); });
+  }
+
+  function delivThermalBody(inv) {
+    var c = cur(), d = delivInfo(inv);
+    function line(l, v) { return '<div class="th-line"><span>' + l + '</span><b>' + v + '</b></div>'; }
+    var dateHtml = d.date
+      ? '<b class="dh">' + hijri(d.date) + ' <i class="hs">هـ</i><span class="dg">' + fmtDate(d.date) + ' م</span></b>'
+      : '<b>—</b>';
+    return '' +
+      '<div class="th-shop">' + esc(shopName()) + '</div>' +
+      '<div class="th-sub">سند تسليم</div>' +
+      '<hr class="th-hr">' +
+      '<div class="th-serial"><div class="lbl">رقم الفاتورة</div><div class="num">#' + esc(invNo(inv)) + '</div>' +
+        '<div class="sn">' + snLine(inv) + '</div></div>' +
+      line('الزبونة', esc(inv.cust || '—')) +
+      (inv.phone ? line('الجوال', esc(inv.phone)) : '') +
+      '<div class="th-line"><span>تاريخ التسليم</span>' + dateHtml + '</div>' +
+      (d.to ? line('المستلم', esc(d.to)) : '') +
+      '<hr class="th-hr">' +
+      '<div class="th-amt">' +
+        '<div class="th-line"><span>إجمالي الفاتورة</span><b>' + money(inv.total) + ' ' + esc(c) + '</b></div>' +
+        '<div class="th-line"><span>عربون مدفوع قبل</span><b>' + money(inv.deposit) + ' ' + esc(c) + '</b></div>' +
+        '<div class="th-line"><span>مدفوع عند التسليم</span><b>' + money(d.paid) + ' ' + esc(c) + '</b></div>' +
+        '<div class="th-line due"><span>المتبقي</span><b>' + money(remaining(inv)) + ' ' + esc(c) + '</b></div>' +
+      '</div>' +
+      '<div class="th-sign">توقيع المستلم: ............................</div>' +
+      '<div class="th-thanks">شكراً لتعاملكم</div>' +
+      '<div class="th-comp">للشكاوى وخدمة العملاء: ' + esc(complaints()) + '</div>';
+  }
+  function delivA4Body(inv) {
+    var c = cur(), d = delivInfo(inv);
+    return '' +
+      '<div class="sh-head">' +
+        '<div><div class="sh-shop">' + esc(shopName()) + '</div><div class="sh-sub">سند تسليم</div></div>' +
+        '<div class="sh-serial"><div class="lbl">رقم الفاتورة</div><div class="num">#' + esc(invNo(inv)) + '</div>' +
+          '<div class="sn">' + snLine(inv) + '</div></div>' +
+      '</div>' +
+      '<div class="sh-meta" style="grid-template-columns:repeat(2,minmax(0,1fr))">' +
+        '<div class="sh-box"><span>اسم الزبونة</span><b>' + esc(inv.cust || '—') + '</b></div>' +
+        '<div class="sh-box"><span>الجوال</span><b>' + esc(inv.phone || '—') + '</b></div>' +
+      '</div>' +
+      '<div class="sh-meta" style="grid-template-columns:repeat(2,minmax(0,1fr))">' +
+        '<div class="sh-box"><span>تاريخ التسليم</span>' + dateCell(d.date) + '</div>' +
+        '<div class="sh-box"><span>المستلم</span><b>' + esc(d.to || '—') + '</b></div>' +
+      '</div>' +
+      '<table class="sh-amt">' +
+        '<tr><th>إجمالي الفاتورة</th><td>' + money(inv.total) + ' ' + esc(c) + '</td></tr>' +
+        '<tr><th>عربون مدفوع قبل</th><td>' + money(inv.deposit) + ' ' + esc(c) + '</td></tr>' +
+        '<tr><th>مدفوع عند التسليم (' + payLabel(d.pay) + ')</th><td>' + money(d.paid) + ' ' + esc(c) + '</td></tr>' +
+        '<tr class="due"><th>المتبقي</th><td>' + money(remaining(inv)) + ' ' + esc(c) + '</td></tr>' +
+      '</table>' +
+      '<div class="sh-sign" style="margin-top:14mm">' +
+        '<div>توقيع المستلم</div><div>الختم</div>' +
+      '</div>' +
+      '<div class="sh-foot"><span>' + esc(shopName()) + '</span>' +
+        '<span>للشكاوى وخدمة العملاء: ' + esc(complaints()) + '</span>' +
+        '<span>طُبع في ' + fmtStamp() + '</span>' +
+        (S.settings.qr ? '<img class="sh-qr" src="review-qr.svg" alt="QR">' : '') + '</div>';
+  }
+  function delivSheet(inv, size) {
+    var tpl = size === 'thermal' ? 'thermal' : (size === 'a4r' ? 'a4r' : 'a4');
+    var c = calibFor(tpl);
+    var style = '--dx:' + c.x + 'mm;--dy:' + c.y + 'mm;--k:' + c.k;
+    var grid = c.grid ? gridHTML(tpl) : '';
+    var inner;
+    if (tpl === 'a4r') {
+      var qr = S.settings.qr
+        ? '<div class="a4r-qrin"><img src="review-qr.svg" alt="QR"><div class="a4r-qcap">امسح الكود وقيّمنا على جوجل</div></div>'
+        : '';
+      inner = '<div class="a4r-wrap"><div class="sheet thermal a4r-col">' + delivThermalBody(inv) + qr + '</div></div>';
+      return '<div class="sheet a4r' + (S.settings.a4rPos === 'center' ? ' pos-center' : '') + '" style="' + style + '">' +
+        grid + '<div class="sheet-in">' + inner + '</div></div>';
+    }
+    inner = tpl === 'thermal' ? delivThermalBody(inv) : delivA4Body(inv);
+    return '<div class="sheet ' + tpl + '" style="' + style + '">' + grid + '<div class="sheet-in">' + inner + '</div></div>';
+  }
+  function renderDelivPrint() {
+    var inv = getInv(view.id);
+    if (!inv) { backToList(); return; }
+    var size = ['a4', 'a4r', 'thermal'].indexOf(view.size) >= 0 ? view.size : 'a4';
+    view.size = size;
+    var names = { a4: 'A4', a4r: 'حراري على A4', thermal: 'حراري 80مم' };
+    app.innerHTML = topbar('<button class="icon-btn" id="back" aria-label="رجوع">✕</button>') +
+      '<main class="wrap">' +
+        '<div class="pv-head"><div class="seg" id="seg">' +
+          ['a4', 'a4r', 'thermal'].map(function (k) {
+            return '<button data-size="' + k + '" class="' + (size === k ? 'on' : '') + '">' + names[k] + '</button>';
+          }).join('') +
+        '</div></div>' +
+        '<p class="pv-note">سند تسليم فاتورة #' + esc(inv.serial) + '.</p>' +
+        '<div class="pv-stage"><div class="pv-inner" id="pvInner">' + delivSheet(inv, size) + '</div></div>' +
+        '<div class="pv-actions">' +
+          '<button class="btn primary" id="printBtn">طباعة سند التسليم</button>' +
+          '<button class="btn ghost" id="editBtn">تعديل بيانات التسليم</button>' +
+          '<button class="btn ghost" id="listBtn">كل الفواتير</button>' +
+        '</div>' +
+      '</main>';
+    fitBoxes(document.getElementById('pvInner'));
+    fitSheet();
+    document.getElementById('seg').addEventListener('click', function (e) {
+      var b = e.target.closest('button[data-size]');
+      if (!b) return;
+      view.size = b.getAttribute('data-size');
+      render();
+    });
+    document.getElementById('back').addEventListener('click', backToList);
+    document.getElementById('listBtn').addEventListener('click', backToList);
+    document.getElementById('editBtn').addEventListener('click', function () { view.name = 'deliv'; render(); });
+    document.getElementById('printBtn').addEventListener('click', function () {
+      printHTML(delivSheet(inv, view.size), view.size);
+    });
+  }
+
   /* ---------------- nav ---------------- */
   function tabbar(active) {
     var items = [{ k: 'list', t: 'الفواتير', i: '🧾' }];
@@ -1424,6 +1672,8 @@
     if (act === 'print') { view.name = 'preview'; view.id = id; view.size = 'a4'; render(); }
     else if (act === 'edit') { openForm(id); }
     else if (act === 'send') { view.name = 'send'; view.id = id; render(); }
+    else if (act === 'deliv') { view.name = 'deliv'; view.id = id; render(); }
+    else if (act === 'dprint') { view.name = 'dprint'; view.id = id; view.size = 'a4'; render(); }
     else if (act === 'logout') { logout(); }
     else if (act === 'tab') {
       var tab = b.getAttribute('data-tab');
@@ -1486,6 +1736,8 @@
     else if (view.name === 'settings') renderSettings();
     else if (view.name === 'calib') renderCalib();
     else if (view.name === 'send') renderSend();
+    else if (view.name === 'deliv') renderDeliv();
+    else if (view.name === 'dprint') renderDelivPrint();
     else if (view.name === 'day') renderDay();
     else if (view.name === 'close') renderClose();
     else if (view.name === 'dayprint') renderDayPrint();

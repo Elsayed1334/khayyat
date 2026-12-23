@@ -208,6 +208,11 @@ a{color:var(--brand2)}
 .th-line b .hs{font-style:normal;font-size:.75em;font-weight:600}
 .dhint{margin:.4rem 0 .1rem;font-size:.78rem;line-height:1.45;color:#6b6b6b}
 .sh-qr{width:18mm;height:18mm;flex:0 0 auto}
+.sh-serial .sn{font-size:calc(2.7mm * var(--k,1));color:#555;margin-top:.8mm;white-space:nowrap}
+.th-serial .sn{font-size:calc(2.5mm * var(--k,1));color:#444;margin-top:.6mm}
+.sheet.a4 .sh-serial{min-width:44mm}
+.sheet.a4 .sh-serial .num{font-size:calc(9mm * var(--k,1))}
+.sheet.a4 .sh-serial .sn{font-size:calc(3mm * var(--k,1))}
 .a4r-qrin{margin-top:6mm;text-align:center}
 .a4r-qrin img{width:26mm;height:26mm;display:block;margin:0 auto}
 .a4r-qcap{font-size:calc(2.6mm * var(--k,1));margin-top:1.2mm;color:#333}
@@ -381,6 +386,12 @@ body{padding-bottom:calc(66px + env(safe-area-inset-bottom))}
 .sheet.a4.rep .sh-foot{margin-top:6mm}
 .sheet.thermal .rep-h{font-size:calc(3.4mm * var(--k,1));margin:1.5mm 0 1mm;text-align:center}
 .sheet.thermal .rep-t th,.sheet.thermal .rep-t td{font-size:calc(2.9mm * var(--k,1));padding:1mm 1.2mm}
+
+
+.badge.done{background:#e8f4ec;border-color:#b9dcc6;color:#1f7a4d}
+.filterseg{margin-bottom:10px}
+.filterseg button{flex:1;font-size:12.5px}
+.th-sign{text-align:center;font-size:calc(2.9mm * var(--k,1));margin-top:3mm;border-top:.3mm dashed #000;padding-top:1.5mm}
 
 @media print{
   html,body{background:#fff !important;margin:0 !important;padding:0 !important}
