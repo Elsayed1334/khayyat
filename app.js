@@ -492,7 +492,8 @@
         '</div>' +
         '<div class="sh-meta" style="grid-template-columns:repeat(2,minmax(0,1fr))">' +
           '<div class="sh-box"><span>تاريخ الفاتورة</span>' + dateCell(inv.invDate) + '</div>' +
-          '<div class="sh-box"><span>تاريخ التسليم</span>' + dateCell(inv.delivDate) + '</div>' +
+          '<div class="sh-box"><span>' + (isDelivered(inv) ? 'تاريخ التسليم الفعلي' : 'تاريخ التسليم المتوقع') + '</span>' +
+            dateCell(isDelivered(inv) ? delivInfo(inv).date : inv.delivDate) + '</div>' +
         '</div>' +
         '<div class="sh-staff">' +
           '<div class="sh-box"><span>اسم الخياط</span><b>' + esc(inv.tailor || '—') + '</b></div>' +
@@ -535,7 +536,7 @@
         '<div class="th-serial"><div class="lbl">رقم الفاتورة</div><div class="num">#' + esc(invNo(inv)) + '</div>' +
           '<div class="sn">' + snLine(inv) + '</div></div>' +
         dateLine('تاريخ الفاتورة', inv.invDate) +
-        dateLine('تاريخ التسليم', inv.delivDate) +
+        dateLine(isDelivered(inv) ? 'تاريخ التسليم الفعلي' : 'تاريخ التسليم المتوقع', isDelivered(inv) ? delivInfo(inv).date : inv.delivDate) +
         '<hr class="th-hr">' +
         line('الخياط', inv.tailor) +
         line('المعلم', inv.teacher) +
@@ -1572,6 +1573,7 @@
         by: (me() || {}).name || '',
         at: new Date().toISOString()
       };
+      if (!inv.delivPlan && inv.delivDate && inv.delivDate !== iso) inv.delivPlan = inv.delivDate;
       inv.delivDate = iso;
       persist();
       toast('تم تسجيل التسليم');
@@ -1599,7 +1601,7 @@
         '<div class="sn">' + snLine(inv) + '</div></div>' +
       line('الزبونة', esc(inv.cust || '—')) +
       (inv.phone ? line('الجوال', esc(inv.phone)) : '') +
-      '<div class="th-line"><span>تاريخ التسليم</span>' + dateHtml + '</div>' +
+      '<div class="th-line"><span>تاريخ التسليم الفعلي</span>' + dateHtml + '</div>' +
       (d.to ? line('المستلم', esc(d.to)) : '') +
       '<hr class="th-hr">' +
       '<div class="th-amt">' +
@@ -1625,7 +1627,7 @@
         '<div class="sh-box"><span>الجوال</span><b>' + esc(inv.phone || '—') + '</b></div>' +
       '</div>' +
       '<div class="sh-meta" style="grid-template-columns:repeat(2,minmax(0,1fr))">' +
-        '<div class="sh-box"><span>تاريخ التسليم</span>' + dateCell(d.date) + '</div>' +
+        '<div class="sh-box"><span>تاريخ التسليم الفعلي</span>' + dateCell(d.date) + '</div>' +
         '<div class="sh-box"><span>المستلم</span><b>' + esc(d.to || '—') + '</b></div>' +
       '</div>' +
       '<table class="sh-amt">' +
