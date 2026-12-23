@@ -6,7 +6,7 @@
   var SIZES = {
     a4: { name: 'A4', page: 'A4 portrait' },
     a5: { name: 'A5', page: 'A5 portrait' },
-    thermal: { name: 'حراري 80مم', page: '80mm auto' }
+    thermal: { name: 'حراري 80مم', page: '80mm 140mm' }
   };
 
   var app = document.getElementById('app');
