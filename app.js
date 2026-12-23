@@ -16,6 +16,9 @@
   var pageStyle = document.createElement('style');
   document.head.appendChild(pageStyle);
 
+  if (window.AndroidPrint && window.AndroidPrint.print) {
+    window.print = function () { window.AndroidPrint.print(); };
+  }
   var S = load();
   var view = { name: 'list', id: null, size: 'a4', q: '', pin: '', uid: null, day: null, filter: 'all' };
   var toastTimer = null;
@@ -952,6 +955,9 @@
     document.getElementById('impFile').addEventListener('change', importData);
   }
   function download(filename, text, mime) {
+    if (window.AndroidSave && window.AndroidSave.save) {
+      try { window.AndroidSave.save(filename, text); toast('اتحفظ في مجلد التنزيلات'); return; } catch (e) {}
+    }
     var blob = new Blob([text], { type: mime || 'application/json;charset=utf-8' });
     var a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
