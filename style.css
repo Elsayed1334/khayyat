@@ -140,7 +140,7 @@ a{color:var(--brand2)}
 .seg button.on{background:#fff;color:var(--brand);box-shadow:0 1px 4px rgba(0,0,0,.08)}
 .pv-note{font-size:12px;color:var(--ink2);margin:0 0 10px}
 .pv-stage{background:#e6e1d4;border:1px solid var(--line);border-radius:14px;padding:12px;overflow:auto}
-.pv-inner{display:flex;justify-content:center;transform-origin:top center}
+.pv-inner{display:flex;justify-content:center;margin:0 auto;transform-origin:top center}
 .pv-inner .sheet{box-shadow:0 8px 28px rgba(0,0,0,.18);border-radius:2px}
 .pv-actions{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
 .pv-actions .btn{flex:1;min-width:140px}
