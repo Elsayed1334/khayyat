@@ -121,6 +121,11 @@ a{color:var(--brand2)}
   font-size:16px
 }
 .field input:focus{border-color:var(--brand2);box-shadow:0 0 0 3px rgba(23,96,94,.12)}
+.datewrap{position:relative;display:flex;gap:8px;align-items:stretch}
+.datewrap input[type="text"]{flex:1;min-width:0}
+.calbtn{width:48px;flex:none;border:1px solid var(--line);border-radius:12px;background:#fff;color:var(--brand);display:grid;place-items:center}
+.calbtn:active{background:#f2efe6}
+.nativedate{position:absolute;inset-inline-start:0;bottom:0;width:1px;height:1px;padding:0;border:0;opacity:0;pointer-events:none}
 .field .hint{font-size:11.5px;color:var(--ink2);margin-top:4px}
 .field.ro input{background:#f4f1e8;color:var(--ink2)}
 .amounts{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:6px 16px 0}

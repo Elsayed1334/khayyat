@@ -63,6 +63,32 @@
     var m = String(d.getMonth() + 1), day = String(d.getDate());
     return d.getFullYear() + '-' + (m.length < 2 ? '0' + m : m) + '-' + (day.length < 2 ? '0' + day : day);
   }
+  function pad2(n){ return (n<10?'0':'')+n; }
+  function parseDate(str) {
+    if (!str) return '';
+    var s = String(str).trim().replace(/[.\-\s]/g, '/');
+    var m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+    if (!m) {
+      var d8 = s.replace(/\D/g, '');
+      if (d8.length === 8) m = [null, d8.substr(0, 2), d8.substr(2, 2), d8.substr(4, 4)];
+    }
+    if (!m) return '';
+    var d = +m[1], mo = +m[2], y = +m[3];
+    if (mo < 1 || mo > 12 || d < 1 || d > 31 || y < 1900 || y > 2200) return '';
+    var dt = new Date(y, mo - 1, d);
+    if (dt.getFullYear() !== y || dt.getMonth() !== mo - 1 || dt.getDate() !== d) return '';
+    return y + '-' + pad2(mo) + '-' + pad2(d);
+  }
+  function dateFieldHTML(id, label, iso) {
+    return '<div class="field"><label for="' + id + '">' + label + '</label>' +
+      '<div class="datewrap">' +
+        '<input id="' + id + '" type="text" inputmode="numeric" autocomplete="off" placeholder="يوم/شهر/سنة" value="' + (iso ? fmtDate(iso) : '') + '">' +
+        '<button type="button" class="calbtn" data-cal="' + id + '" aria-label="اختيار من التقويم">' +
+          '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>' +
+        '</button>' +
+        '<input type="date" class="nativedate" id="' + id + '_native" value="' + (iso || '') + '" tabindex="-1" aria-hidden="true">' +
+      '</div></div>';
+  }
   function fmtDate(iso) {
     if (!iso) return '—';
     var p = String(iso).split('-');
@@ -213,10 +239,8 @@
             '<div class="field ro"><label>سيريال الفاتورة</label><input value="#' + esc(v.serial) + '" readonly tabindex="-1"></div>' +
             '<div class="field"><label for="f_orig">رقم الفاتورة الأصلي</label>' +
               '<input id="f_orig" inputmode="numeric" placeholder="الرقم اللي مكتوب في دفترك" value="' + esc(v.origNo) + '"></div>' +
-            '<div class="field"><label for="f_invDate">تاريخ الفاتورة</label>' +
-              '<input id="f_invDate" type="date" value="' + esc(v.invDate) + '"></div>' +
-            '<div class="field"><label for="f_deliv">تاريخ التسليم</label>' +
-              '<input id="f_deliv" type="date" value="' + esc(v.delivDate) + '"></div>' +
+            dateFieldHTML('f_invDate', 'تاريخ الفاتورة', v.invDate) +
+            dateFieldHTML('f_deliv', 'تاريخ التسليم', v.delivDate) +
             '<div class="field"><label for="f_tailor">اسم الخياط</label>' +
               '<input id="f_tailor" placeholder="اسم الخياط" value="' + esc(v.tailor) + '"></div>' +
             '<div class="field"><label for="f_teacher">اسم المعلم</label>' +
@@ -238,6 +262,25 @@
         '</div>' +
       '</main>';
 
+    ['f_invDate', 'f_deliv'].forEach(function (id) {
+      var txt = document.getElementById(id);
+      var nat = document.getElementById(id + '_native');
+      txt.addEventListener('blur', function () {
+        var iso = parseDate(txt.value);
+        if (iso) txt.value = fmtDate(iso);
+      });
+      nat.addEventListener('change', function () {
+        if (nat.value) txt.value = fmtDate(nat.value);
+      });
+      var btn = document.querySelector('[data-cal="' + id + '"]');
+      btn.addEventListener('click', function () {
+        var iso = parseDate(txt.value) || todayISO();
+        nat.value = iso;
+        try { if (nat.showPicker) { nat.showPicker(); return; } } catch (e) {}
+        nat.focus(); nat.click();
+      });
+    });
+
     var totalEl = document.getElementById('f_total');
     var depEl = document.getElementById('f_deposit');
     function live() {
@@ -252,14 +295,19 @@
     document.getElementById('saveBtn').addEventListener('click', function () {
       var data = {
         origNo: document.getElementById('f_orig').value.trim(),
-        invDate: document.getElementById('f_invDate').value || todayISO(),
-        delivDate: document.getElementById('f_deliv').value,
+        invDate: parseDate(document.getElementById('f_invDate').value) || '',
+        delivDate: parseDate(document.getElementById('f_deliv').value) || '',
         tailor: document.getElementById('f_tailor').value.trim(),
         teacher: document.getElementById('f_teacher').value.trim(),
         tech3: document.getElementById('f_tech3').value.trim(),
         total: num(totalEl.value),
         deposit: num(depEl.value)
       };
+      if (!data.invDate) {
+        toast('تاريخ الفاتورة: اكتب يوم/شهر/سنة');
+        document.getElementById('f_invDate').focus();
+        return;
+      }
       if (!totalEl.value.trim() && !data.deposit) {
         toast('اكتب إجمالي المبلغ الأول');
         totalEl.focus();
