@@ -17,7 +17,7 @@
   document.head.appendChild(pageStyle);
 
   var S = load();
-  var view = { name: 'list', id: null, size: 'a4', q: '' };
+  var view = { name: 'list', id: null, size: 'a4', q: '', pin: '', uid: null, day: null };
   var toastTimer = null;
   var deferredPrompt = null;
   window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); deferredPrompt = e; });
@@ -26,6 +26,8 @@
   function defaults() {
     return {
       v: 1, counter: 0, invoices: [],
+      users: [{ id: 'u_admin', name: 'المدير', pin: '1234', role: 'admin' }],
+      session: null, days: {},
       settings: {
         shop: '', tailor: '', teacher: '', tech3: '', currency: 'ر.س',
         complaints: '0596636606',
@@ -51,6 +53,12 @@
           o.settings = Object.assign(d.settings, o.settings || {});
           o.counter = Number(o.counter) || 0;
           o.invoices = o.invoices.filter(function (x) { return x && x.id; });
+          if (!Array.isArray(o.users) || !o.users.length) {
+            o.users = [{ id: 'u_admin', name: 'المدير', pin: '1234', role: 'admin' }];
+          }
+          if (!o.days || typeof o.days !== 'object') o.days = {};
+          if (!o.session || !o.session.uid) o.session = null;
+          o.invoices.forEach(function (x) { if (!x.pay) x.pay = 'cash'; });
           return o;
         }
       }
@@ -95,16 +103,14 @@
     return y + '-' + pad2(mo) + '-' + pad2(d);
   }
   function dateFieldHTML(id, label, iso) {
-    return '<div class="field"><label for="' + id + '">' + label + '</label>' +
+    return '<div class="field datef"><label for="' + id + '">' + label + '</label>' +
       '<div class="datewrap">' +
-        '<input id="' + id + '" type="text" inputmode="numeric" autocomplete="off" placeholder="يوم/شهر/سنة" value="' + (iso ? fmtDate(iso) : '') + '">' +
-        '<button type="button" class="calbtn" data-cal="' + id + '" aria-label="اختيار من التقويم">' +
-          '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>' +
-        '</button>' +
-        '<input type="date" class="nativedate" id="' + id + '_native" value="' + (iso || '') + '" tabindex="-1" aria-hidden="true">' +
+        '<span class="dtxt' + (iso ? '' : ' ph') + '" id="' + id + '_txt">' + (iso ? fmtDate(iso) : 'يوم/شهر/سنة') + '</span>' +
+        '<input type="date" class="datenative" id="' + id + '" value="' + (iso || '') + '" aria-label="' + label + '">' +
       '</div>' +
       '<p class="dhint" id="' + id + '_h">' + (iso ? 'هجري: ' + hijri(iso) + ' هـ' : 'هجري: —') + '</p></div>';
   }
+
   function fmtDate(iso) {
     if (!iso) return '—';
     var p = String(iso).split('-');
@@ -216,7 +222,9 @@
           '<div><h1>برنامج فاتورة</h1><p>فواتير الخياطة</p></div>' +
         '</div>' +
         '<div class="sp"></div>' +
-        (right || '<button class="icon-btn" id="goSettings" title="الإعدادات" aria-label="الإعدادات">⚙</button>') +
+        (right || '') +
+        (me() ? '<span class="who">' + esc(me().name) + '</span>' : '') +
+        (me() ? '<button class="icon-btn" data-act="logout" title="خروج" aria-label="خروج">⏻</button>' : '') +
       '</div>';
   }
   function needleSVG() {
@@ -257,11 +265,13 @@
         '<div class="card-body">' +
           '<div class="names">' +
             (inv.phone ? '<span>جوال الزبونة:</span> ' + esc(inv.phone) + ' ' : '') +
+            (inv.by ? '<span>الموظف:</span> ' + esc(inv.by) + ' ' : '') +
             '<span>الخياط:</span> ' + esc(inv.tailor || '—') +
             '<span>المعلم:</span> ' + esc(inv.teacher || '—') +
             '<span>الفني الثالث:</span> ' + esc(inv.tech3 || '—') +
           '</div>' +
           '<div class="money-row">' +
+            '<span class="pill pay">' + payLabel(inv.pay) + '</span>' +
             '<span class="pill">الإجمالي <b>' + money(inv.total) + '</b></span>' +
             '<span class="pill">العربون <b>' + money(inv.deposit) + '</b></span>' +
             '<span class="pill due">المتبقي <b>' + money(rem) + '</b> ' + esc(cur()) + '</span>' +
@@ -270,8 +280,8 @@
         '<div class="card-actions">' +
           '<button class="btn primary sm" data-act="print" data-id="' + inv.id + '">طباعة</button>' +
           '<button class="btn ghost sm" data-act="send" data-id="' + inv.id + '">إرسال للزبونة</button>' +
-          '<button class="btn ghost sm" data-act="edit" data-id="' + inv.id + '">تعديل</button>' +
-          '<button class="btn danger sm" data-act="del" data-id="' + inv.id + '">حذف</button>' +
+          (canEdit(inv) ? '<button class="btn ghost sm" data-act="edit" data-id="' + inv.id + '">تعديل</button>' : '') +
+          (isAdmin() ? '<button class="btn danger sm" data-act="del" data-id="' + inv.id + '">حذف</button>' : '') +
         '</div>' +
       '</article>';
   }
@@ -297,7 +307,8 @@
         '<div id="listBox">' + listHTML() + '</div>' +
         appFoot() +
       '</main>' +
-      '<button class="fab" id="newInv">＋ فاتورة جديدة</button>';
+      '<button class="fab" id="newInv">＋ فاتورة جديدة</button>' +
+      tabbar('list');
 
     var q = document.getElementById('q');
     q.addEventListener('input', function () {
@@ -305,11 +316,11 @@
       document.getElementById('listBox').innerHTML = listHTML();
     });
     document.getElementById('newInv').addEventListener('click', function () { openForm(null); });
-    document.getElementById('goSettings').addEventListener('click', function () { view.name = 'settings'; render(); });
   }
 
   /* ---------------- form ---------------- */
   function openForm(id) {
+    if (id && !canEdit(getInv(id))) { toast('الفاتورة دي بتاعة موظف تاني — مش مسموح تعدّلها'); return; }
     view.name = 'form'; view.id = id || null; render();
   }
   function renderForm() {
@@ -348,6 +359,12 @@
               '<input id="f_total" type="number" inputmode="decimal" step="0.01" min="0" placeholder="0.00" value="' + (v.total === '' ? '' : num(v.total)) + '"></div>' +
             '<div class="field"><label for="f_deposit">العربون (' + esc(cur()) + ')</label>' +
               '<input id="f_deposit" type="number" inputmode="decimal" step="0.01" min="0" placeholder="0.00" value="' + (v.deposit === '' ? '' : num(v.deposit)) + '"></div>' +
+            '<div class="field full"><label for="f_pay">طريقة الدفع (بتتجمع في اليومية)</label>' +
+              '<select id="f_pay">' +
+                '<option value="cash"' + ((v.pay || 'cash') === 'cash' ? ' selected' : '') + '>كاش</option>' +
+                '<option value="net"' + (v.pay === 'net' ? ' selected' : '') + '>شبكة (مدى/بطاقة)</option>' +
+                '<option value="transfer"' + (v.pay === 'transfer' ? ' selected' : '') + '>تحويل</option>' +
+              '</select></div>' +
           '</div>' +
           '<div class="remaining-box"><span>المبلغ المتبقي</span><b id="remLive">' + money(0) + ' ' + esc(cur()) + '</b></div>' +
           '<div class="form-actions">' +
@@ -358,32 +375,23 @@
       '</main>';
 
     ['f_invDate', 'f_deliv'].forEach(function (id) {
-      var txt = document.getElementById(id);
-      var nat = document.getElementById(id + '_native');
+      var inp = document.getElementById(id);
+      var txtEl = document.getElementById(id + '_txt');
       var hint = document.getElementById(id + '_h');
-      var phEl = document.getElementById('f_phone'), phHint = document.getElementById('f_phone_h');
-      if (phEl && phHint) phEl.addEventListener('input', function () {
-        var n = normPhone(phEl.value);
-        phHint.textContent = !n ? 'اكتب 10 أرقام تبدأ بـ 05' : (phoneOK(n) ? 'رقم صحيح: ' + n : 'لسه ناقص أو مش صحيح (' + n.length + ' رقم)');
-      });
-      function updHint(iso) {
+      function paint() {
+        var iso = inp.value;
+        txtEl.textContent = iso ? fmtDate(iso) : 'يوم/شهر/سنة';
+        txtEl.className = 'dtxt' + (iso ? '' : ' ph');
         if (hint) hint.textContent = iso ? 'هجري: ' + hijri(iso) + ' هـ' : 'هجري: —';
       }
-      txt.addEventListener('input', function () { updHint(parseDate(txt.value)); });
-      txt.addEventListener('blur', function () {
-        var iso = parseDate(txt.value);
-        if (iso) { txt.value = fmtDate(iso); updHint(iso); }
-      });
-      nat.addEventListener('change', function () {
-        if (nat.value) { txt.value = fmtDate(nat.value); updHint(nat.value); }
-      });
-      var btn = document.querySelector('[data-cal="' + id + '"]');
-      btn.addEventListener('click', function () {
-        var iso = parseDate(txt.value) || todayISO();
-        nat.value = iso;
-        try { if (nat.showPicker) { nat.showPicker(); return; } } catch (e) {}
-        nat.focus(); nat.click();
-      });
+      inp.addEventListener('input', paint);
+      inp.addEventListener('change', paint);
+      paint();
+    });
+    var phEl = document.getElementById('f_phone'), phHint = document.getElementById('f_phone_h');
+    if (phEl && phHint) phEl.addEventListener('input', function () {
+      var n = normPhone(phEl.value);
+      phHint.textContent = !n ? 'اكتب 10 أرقام تبدأ بـ 05' : (phoneOK(n) ? 'رقم صحيح: ' + n : 'لسه ناقص أو مش صحيح (' + n.length + ' رقم)');
     });
 
     var totalEl = document.getElementById('f_total');
@@ -400,12 +408,13 @@
     document.getElementById('saveBtn').addEventListener('click', function () {
       var data = {
         origNo: document.getElementById('f_orig').value.trim(),
-        invDate: parseDate(document.getElementById('f_invDate').value) || '',
-        delivDate: parseDate(document.getElementById('f_deliv').value) || '',
+        invDate: document.getElementById('f_invDate').value || '',
+        delivDate: document.getElementById('f_deliv').value || '',
         tailor: document.getElementById('f_tailor').value.trim(),
         teacher: document.getElementById('f_teacher').value.trim(),
         tech3: document.getElementById('f_tech3').value.trim(),
         phone: normPhone(document.getElementById('f_phone').value),
+        pay: document.getElementById('f_pay').value || 'cash',
         total: num(totalEl.value),
         deposit: num(depEl.value)
       };
@@ -416,7 +425,7 @@
         return;
       }
       if (!data.invDate) {
-        toast('تاريخ الفاتورة: اكتب يوم/شهر/سنة');
+        toast('اختار تاريخ الفاتورة من التقويم');
         document.getElementById('f_invDate').focus();
         return;
       }
@@ -427,7 +436,7 @@
       }
       var saved;
       if (isNew) {
-        saved = Object.assign({ id: uid(), serial: S.counter + 1, createdAt: new Date().toISOString() }, data);
+        saved = Object.assign({ id: uid(), serial: S.counter + 1, createdAt: new Date().toISOString(), by: (me() || {}).name || '' }, data);
         S.counter = saved.serial;
         S.invoices.push(saved);
       } else {
@@ -478,8 +487,10 @@
   }
   function a4ReceiptSheet(inv) {
     var t = thermalSheet(inv).replace(/^\s*<div class="sheet thermal">/, '<div class="sheet thermal a4r-col">');
-    return '<div class="a4r-wrap">' + t + '</div>' +
-      (S.settings.qr ? '<div class="a4r-qr"><img src="review-qr.svg" alt="QR"></div>' : '');
+    var qr = S.settings.qr
+      ? '<div class="a4r-qrin"><img src="review-qr.svg" alt="QR"><div class="a4r-qcap">امسح الكود وقيّمنا على جوجل</div></div>'
+      : '';
+    return '<div class="a4r-wrap">' + t.replace(/<\/div>\s*$/, qr + '</div>') + '</div>';
   }
   function thermalSheet(inv) {
     var c = cur();
@@ -539,8 +550,13 @@
   }
   function sheetFor(inv, size) {
     var c = calibFor(size);
-    var html = size === 'thermal' ? thermalSheet(inv) : (size === 'a4r' ? a4ReceiptSheet(inv) : wideSheet(inv, size));
-    var inner = html.replace(/^\s*<div class="sheet [^"]*">/, '').replace(/<\/div>\s*$/, '');
+    var inner;
+    if (size === 'a4r') {
+      inner = a4ReceiptSheet(inv);
+    } else {
+      var html = size === 'thermal' ? thermalSheet(inv) : wideSheet(inv, size);
+      inner = html.replace(/^\s*<div class="sheet [^"]*">/, '').replace(/<\/div>\s*$/, '');
+    }
     var style = '--dx:' + c.x + 'mm;--dy:' + c.y + 'mm;--k:' + c.k;
     var grid = c.grid ? gridHTML(size) : '';
     var cls = size + (size === 'a4r' && (S.settings.a4rPos === 'center') ? ' pos-center' : '');
@@ -621,12 +637,13 @@
     inner.style.height = Math.ceil(h * sc) + 'px';
     inner.style.width = Math.ceil(w * sc) + 'px';
   }
-  function doPrint(inv) {
-    pageStyle.textContent = '@page{size:' + pageSizeFor(view.size) + ';margin:0}';
-    printRoot.innerHTML = sheetFor(inv, view.size);
+  function printHTML(html, size) {
+    pageStyle.textContent = '@page{size:' + pageSizeFor(size) + ';margin:0}';
+    printRoot.innerHTML = html;
     fitBoxes(printRoot);
     setTimeout(function () { window.print(); }, 150);
   }
+  function doPrint(inv) { printHTML(sheetFor(inv, view.size), view.size); }
   window.addEventListener('afterprint', function () { printRoot.innerHTML = ''; });
   window.addEventListener('resize', fitSheet);
 
@@ -834,7 +851,7 @@
           '<p class="note" id="installHint"></p>' +
         '</div></div>' +
         '<div class="sect"><h3>معايرة الطباعة</h3><div class="body">' +
-          '<p class="note" style="margin-top:0">لو بتطبع على ورق فواتير مطبوع جاهز، اضبط إزاحة كل قالب (A4 / A5 / عريضة / حراري) وحجم الخط من هنا — كل قالب بيتحفظ لوحده.</p>' +
+          '<p class="note" style="margin-top:0">لو بتطبع على ورق فواتير مطبوع جاهز، اضبط إزاحة كل قالب (A4 / A5 / حراري على A4 / حراري 80مم) وحجم الخط من هنا — كل قالب بيتحفظ لوحده.</p>' +
           '<button class="btn ghost" id="calibOpen">فتح معايرة الطباعة</button>' +
         '</div></div>' +
         '<div class="sect"><h3>نسخة احتياطية</h3><div class="body">' +
@@ -847,7 +864,7 @@
         '</div></div>' +
         '<div class="form-actions"><button class="btn primary block" id="saveSet">حفظ الإعدادات</button></div>' +
         appFoot() +
-      '</main>';
+      '</main>' + tabbar('settings');
 
     document.getElementById('back').addEventListener('click', backToList);
     document.getElementById('saveSet').addEventListener('click', function () {
@@ -918,6 +935,486 @@
     r.readAsText(f);
   }
 
+  /* ---------------- users & auth ---------------- */
+  function users() {
+    if (!Array.isArray(S.users) || !S.users.length) {
+      S.users = [{ id: 'u_admin', name: 'المدير', pin: '1234', role: 'admin' }];
+    }
+    return S.users;
+  }
+  function me() {
+    var uid = S.session && S.session.uid;
+    if (!uid) return null;
+    var u = users().filter(function (x) { return x.id === uid; })[0];
+    return u || null;
+  }
+  function isAdmin() { var u = me(); return !!u && u.role === 'admin'; }
+  function canEdit(inv) {
+    if (isAdmin()) return true;
+    var u = me();
+    return !!u && !!inv && inv.by === u.name;
+  }
+  function roleLabel(r) { return r === 'admin' ? 'مدير' : 'مستخدم'; }
+  function pinOK(p) { return /^[0-9]{4,6}$/.test(String(p || '')); }
+  function defAdminPin() {
+    return users().some(function (x) { return x.role === 'admin' && String(x.pin) === '1234'; });
+  }
+
+  function renderLogin() {
+    var us = users();
+    var uid = view.uid || (us[0] && us[0].id);
+    var u = us.filter(function (x) { return x.id === uid; })[0] || us[0];
+    if (!u) return;
+    var len = Math.max(4, String(u.pin).length);
+    var dots = '';
+    for (var i = 0; i < len; i++) dots += '<i class="' + (i < view.pin.length ? 'on' : '') + '"></i>';
+    var usersHtml = us.length > 1
+      ? '<div class="seg login-users" id="userSeg">' + us.map(function (x) {
+          return '<button data-uid="' + x.id + '" class="' + (x.id === u.id ? 'on' : '') + '">' + esc(x.name) + '</button>';
+        }).join('') + '</div>'
+      : '<p class="note" style="text-align:center">' + esc(u.name) + ' — ' + roleLabel(u.role) + '</p>';
+
+    app.innerHTML = '' +
+      '<div class="login">' +
+        '<div class="mark lg">' + needleSVG() + '</div>' +
+        '<h1>برنامج فاتورة</h1>' +
+        '<p class="sub">اكتب رقم الدخول بتاعك</p>' +
+        usersHtml +
+        '<div class="dots" id="dots">' + dots + '</div>' +
+        '<p class="pinerr" id="pinErr"></p>' +
+        '<div class="pad" id="pad">' +
+          ['1','2','3','4','5','6','7','8','9'].map(function (d) { return '<button data-k="' + d + '">' + d + '</button>'; }).join('') +
+          '<button data-k="del" class="fn">⌫</button>' +
+          '<button data-k="0">0</button>' +
+          '<button data-k="ok" class="fn ok">دخول</button>' +
+        '</div>' +
+        (defAdminPin()
+          ? '<p class="note login-note">أول مرة؟ المدير برقم <b>1234</b> — غيّره من الإعدادات بعد الدخول. البيانات محفوظة على الجهاز ده بس.</p>'
+          : '<p class="note login-note">البيانات محفوظة على الجهاز ده بس. لو نسيت الرقم، مفيش استرجاع — لازم حد يعرف رقم المدير.</p>') +
+      '</div>';
+
+    var pin = view.pin;
+    function paint() {
+      var d = document.getElementById('dots');
+      if (!d) return;
+      d.innerHTML = '';
+      for (var i = 0; i < len; i++) {
+        var s = document.createElement('i');
+        if (i < pin.length) s.className = 'on';
+        d.appendChild(s);
+      }
+    }
+    function tryLogin() {
+      if (pin === String(u.pin)) {
+        S.session = { uid: u.id, at: new Date().toISOString() };
+        persist();
+        view.pin = ''; view.uid = null;
+        toast('أهلاً ' + u.name);
+        view.name = 'list';
+        render();
+      } else {
+        view.pin = '';
+        paint();
+        document.getElementById('pinErr').textContent = 'الرقم غلط، جرّب تاني';
+      }
+    }
+    document.getElementById('pad').addEventListener('click', function (e) {
+      var b = e.target.closest('button[data-k]');
+      if (!b) return;
+      var k = b.getAttribute('data-k');
+      if (k === 'del') { view.pin = pin.slice(0, -1); pin = view.pin; paint(); return; }
+      if (k === 'ok') { tryLogin(); return; }
+      if (pin.length >= len) return;
+      pin += k; view.pin = pin; paint();
+      document.getElementById('pinErr').textContent = '';
+      if (pin.length === len) setTimeout(tryLogin, 90);
+    });
+    var seg = document.getElementById('userSeg');
+    if (seg) seg.addEventListener('click', function (e) {
+      var b = e.target.closest('button[data-uid]');
+      if (!b) return;
+      view.uid = b.getAttribute('data-uid');
+      view.pin = '';
+      render();
+    });
+  }
+  function logout() {
+    if (!confirm('تخرج من البرنامج؟')) return;
+    S.session = null;
+    persist();
+    view.name = 'list'; view.id = null; view.pin = '';
+    render();
+  }
+
+  /* ---------------- day (اليومية) ---------------- */
+  function invDay(inv) {
+    var d = String(inv.invDate || '').slice(0, 10);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(d)) return d;
+    return String(inv.createdAt || '').slice(0, 10) || todayISO();
+  }
+  function dayInv(iso) { return S.invoices.filter(function (x) { return invDay(x) === iso; }); }
+  function dayRec(iso) {
+    if (!S.days) S.days = {};
+    if (!S.days[iso]) S.days[iso] = { expenses: [] };
+    if (!Array.isArray(S.days[iso].expenses)) S.days[iso].expenses = [];
+    return S.days[iso];
+  }
+  function payLabel(p) { return p === 'net' ? 'شبكة' : (p === 'transfer' ? 'تحويل' : 'كاش'); }
+  function dayStats(iso) {
+    var invs = dayInv(iso).slice().sort(function (a, b) { return num(a.serial) - num(b.serial); });
+    var net = 0, cash = 0, tr = 0, total = 0, collected = 0;
+    invs.forEach(function (x) {
+      var paid = num(x.deposit), p = x.pay || 'cash';
+      total += num(x.total); collected += paid;
+      if (p === 'net') net += paid;
+      else if (p === 'transfer') tr += paid;
+      else cash += paid;
+    });
+    var exp = 0;
+    dayRec(iso).expenses.forEach(function (e) { exp += num(e.amount); });
+    return {
+      iso: iso, invs: invs, count: invs.length, total: total, collected: collected,
+      net: net, cash: cash, transfer: tr, expenses: exp,
+      expectedCash: cash - exp, netToday: collected - exp
+    };
+  }
+  function shiftDay(iso, n) {
+    var p = String(iso).split('-');
+    var d = new Date(Date.UTC(+p[0], +p[1] - 1, +p[2]));
+    d.setUTCDate(d.getUTCDate() + n);
+    return d.toISOString().slice(0, 10);
+  }
+  function allDays() {
+    var set = {};
+    S.invoices.forEach(function (x) { var d = invDay(x); if (d) set[d] = 1; });
+    if (S.days) Object.keys(S.days).forEach(function (d) { set[d] = 1; });
+    return Object.keys(set).sort().reverse();
+  }
+  function dayRowHTML(iso) {
+    var st = dayStats(iso);
+    var cl = (S.days && S.days[iso] && S.days[iso].close) || null;
+    return '<button class="dayrow" data-act="day" data-day="' + iso + '">' +
+      '<span class="dd"><b>' + hijri(iso) + ' هـ</b><i>' + fmtDate(iso) + ' م</i></span>' +
+      '<span class="dn">' + st.count + ' فاتورة</span>' +
+      '<span class="dm">' + money(st.collected) + ' ' + esc(cur()) + '</span>' +
+      '<span class="ds ' + (cl ? 'ok' : '') + '">' + (cl ? 'مقفّل' : 'مفتوح') + '</span>' +
+      '</button>';
+  }
+  function renderDay() {
+    if (!isAdmin()) { backToList(); return; }
+    var iso = view.day || todayISO();
+    view.day = iso;
+    var st = dayStats(iso);
+    var rec = dayRec(iso);
+    var cl = rec.close;
+    var invRows = st.invs.length
+      ? st.invs.map(function (x) {
+          return '<div class="exp-row inv">' +
+            '<span class="er-d">#' + esc(x.serial) + (x.origNo ? ' · ' + esc(x.origNo) : '') + '</span>' +
+            '<span class="er-p">' + payLabel(x.pay) + '</span>' +
+            '<span class="er-a">' + money(x.deposit) + '</span>' +
+            '<span class="er-w">' + esc(x.by || '—') + '</span>' +
+            '</div>';
+        }).join('')
+      : '<p class="note">مفيش فواتير في اليوم ده.</p>';
+    var expRows = rec.expenses.length
+      ? rec.expenses.map(function (e) {
+          return '<div class="exp-row">' +
+            '<span class="er-d">' + esc(e.desc || 'مصروف') + '</span>' +
+            '<span class="er-a">' + money(e.amount) + '</span>' +
+            '<button class="btn danger sm" data-act="expdel" data-id="' + e.id + '">حذف</button>' +
+            '</div>';
+        }).join('')
+      : '<p class="note">مفيش مصاريف مسجّلة.</p>';
+
+    app.innerHTML = topbar() +
+      '<main class="wrap">' +
+        '<div class="dayhead">' +
+          '<button class="icon-btn dark" data-act="daymove" data-n="-1" aria-label="اليوم السابق">‹</button>' +
+          '<div class="dc"><b>' + hijri(iso) + ' هـ</b><span>' + fmtDate(iso) + ' م</span></div>' +
+          '<button class="icon-btn dark" data-act="daymove" data-n="1" aria-label="اليوم التالي">›</button>' +
+          '<button class="btn ghost sm" data-act="daytoday">اليوم</button>' +
+        '</div>' +
+        '<div class="stats">' +
+          '<div class="stat"><span>عدد الفواتير</span><b>' + st.count + '</b></div>' +
+          '<div class="stat"><span>إجمالي الفواتير</span><b>' + money(st.total) + ' <small>' + esc(cur()) + '</small></b></div>' +
+          '<div class="stat"><span>شبكة (مدى/بطاقة)</span><b>' + money(st.net) + '</b></div>' +
+          '<div class="stat"><span>كاش</span><b>' + money(st.cash) + '</b></div>' +
+          '<div class="stat"><span>تحويلات</span><b>' + money(st.transfer) + '</b></div>' +
+          '<div class="stat"><span>المصاريف</span><b>' + money(st.expenses) + '</b></div>' +
+          '<div class="stat"><span>المحصّل (عربون)</span><b>' + money(st.collected) + '</b></div>' +
+          '<div class="stat"><span>صافي اليوم</span><b>' + money(st.netToday) + '</b></div>' +
+        '</div>' +
+        '<div class="sect"><h3>فواتير اليوم</h3><div class="body">' +
+          '<div class="exp-row hd"><span class="er-d">السيريال</span><span class="er-p">الدفع</span><span class="er-a">العربون</span><span class="er-w">الموظف</span></div>' +
+          invRows +
+        '</div></div>' +
+        '<div class="sect"><h3>مصاريف اليوم</h3><div class="body">' +
+          expRows +
+          '<div class="exp-add">' +
+            '<input id="expDesc" placeholder="وصف المصروف (مثال: كهربا، خيط)">' +
+            '<input id="expAmt" type="number" inputmode="decimal" step="0.01" min="0" placeholder="المبلغ">' +
+            '<button class="btn ghost" id="expAdd">إضافة</button>' +
+          '</div>' +
+        '</div></div>' +
+        (cl ? '<div class="sect"><h3>التقفيل</h3><div class="body">' +
+            '<div class="krow"><span>النقد المتوقع في الدرج</span><b>' + money(cl.expectedCash) + ' ' + esc(cur()) + '</b></div>' +
+            '<div class="krow"><span>النقد الفعلي</span><b>' + money(cl.actual) + ' ' + esc(cur()) + '</b></div>' +
+            '<div class="krow ' + (num(cl.diff) < 0 ? 'bad' : 'good') + '"><span>الفرق</span><b>' + (num(cl.diff) < 0 ? 'عجز ' : (num(cl.diff) > 0 ? 'زيادة ' : '')) + money(Math.abs(num(cl.diff))) + ' ' + esc(cur()) + '</b></div>' +
+            '<p class="note">اتقفل بواسطة ' + esc(cl.by || '—') + ' — ' + esc(cl.atText || '') + '</p>' +
+          '</div></div>' : '') +
+        '<div class="row-btns day-actions">' +
+          '<button class="btn primary" data-act="close">' + (cl ? 'إعادة التقفيل' : 'تقفيل اليوم') + '</button>' +
+          '<button class="btn ghost" data-act="dayprint">طباعة تقرير اليوم</button>' +
+        '</div>' +
+        '<div class="sect"><h3>الأيام السابقة</h3><div class="body">' +
+          (allDays().length ? allDays().map(dayRowHTML).join('') : '<p class="note">لسه مفيش أيام.</p>') +
+        '</div></div>' +
+        appFoot() +
+      '</main>' + tabbar('day');
+
+    document.getElementById('expAdd').addEventListener('click', function () {
+      var d = document.getElementById('expDesc').value.trim();
+      var a = num(document.getElementById('expAmt').value);
+      if (!a) { toast('اكتب مبلغ المصروف'); return; }
+      rec.expenses.push({ id: uid(), desc: d || 'مصروف', amount: a, by: (me() || {}).name || '' });
+      persist();
+      toast('تم إضافة المصروف');
+      renderDay();
+    });
+  }
+
+  function renderClose() {
+    if (!isAdmin()) { backToList(); return; }
+    var iso = view.day || todayISO();
+    var st = dayStats(iso);
+    var rec = dayRec(iso);
+    var cl = rec.close || {};
+    var actual = cl.actual != null ? cl.actual : '';
+    app.innerHTML = topbar('<button class="icon-btn" data-act="day" aria-label="رجوع">✕</button>') +
+      '<main class="wrap narrow">' +
+        '<div class="card form">' +
+          '<div class="hd"><h2>تقفيل يوم ' + fmtDate(iso) + '</h2><p>' + hijri(iso) + ' هـ — راجع الأرقام واكتب النقد اللي في الدرج.</p></div>' +
+          '<div class="form-grid">' +
+            '<div class="krow"><span>شبكة (مدى/بطاقة)</span><b>' + money(st.net) + ' ' + esc(cur()) + '</b></div>' +
+            '<div class="krow"><span>كاش (من الفواتير)</span><b>' + money(st.cash) + ' ' + esc(cur()) + '</b></div>' +
+            '<div class="krow"><span>تحويلات</span><b>' + money(st.transfer) + ' ' + esc(cur()) + '</b></div>' +
+            '<div class="krow"><span>المصاريف</span><b>' + money(st.expenses) + ' ' + esc(cur()) + '</b></div>' +
+            '<div class="krow"><span>صافي اليوم</span><b>' + money(st.netToday) + ' ' + esc(cur()) + '</b></div>' +
+            '<div class="krow hi"><span>النقد المتوقع في الدرج</span><b id="expCash">' + money(st.expectedCash) + ' ' + esc(cur()) + '</b></div>' +
+            '<div class="field"><label for="c_actual">النقد الفعلي في الدرج (' + esc(cur()) + ')</label>' +
+              '<input id="c_actual" type="number" inputmode="decimal" step="0.01" value="' + (actual === '' ? '' : num(actual)) + '" placeholder="0.00"></div>' +
+            '<div class="krow" id="diffRow"><span>الفرق</span><b id="diffVal">—</b></div>' +
+            '<p class="note">الفرق = الفعلي − النقد المتوقع. لو فيه عجز أو زيادة، راجع الفواتير والمصاريف قبل الحفظ.</p>' +
+          '</div>' +
+          '<div class="form-actions">' +
+            '<button class="btn primary" id="closeSave">حفظ التقفيل</button>' +
+            '<button class="btn ghost" id="closePrint">طباعة تقرير اليوم</button>' +
+          '</div>' +
+        '</div>' +
+      '</main>';
+
+    var ai = document.getElementById('c_actual');
+    function paintDiff() {
+      var box = document.getElementById('diffVal'), row = document.getElementById('diffRow');
+      if (ai.value === '') { box.textContent = '—'; row.className = 'krow'; return; }
+      var diff = num(ai.value) - st.expectedCash;
+      row.className = 'krow ' + (diff < 0 ? 'bad' : 'good');
+      box.textContent = (diff < 0 ? 'عجز ' : (diff > 0 ? 'زيادة ' : 'مطابق ')) + money(Math.abs(diff)) + ' ' + esc(cur());
+    }
+    ai.addEventListener('input', paintDiff);
+    paintDiff();
+    document.getElementById('closeSave').addEventListener('click', function () {
+      if (ai.value === '') { toast('اكتب النقد الفعلي اللي في الدرج'); ai.focus(); return; }
+      rec.close = {
+        cash: st.cash, net: st.net, transfer: st.transfer, expenses: st.expenses,
+        collected: st.collected, netToday: st.netToday, expectedCash: st.expectedCash,
+        actual: num(ai.value), diff: num(ai.value) - st.expectedCash,
+        count: st.count, by: (me() || {}).name || '', atText: fmtStamp(),
+        at: new Date().toISOString()
+      };
+      persist();
+      toast('تم تقفيل اليوم');
+      view.name = 'day';
+      render();
+    });
+    document.getElementById('closePrint').addEventListener('click', function () {
+      view.name = 'dayprint'; view.size = 'a4'; render();
+    });
+  }
+
+  /* ---------------- day report print ---------------- */
+  function reportRows(iso, st, cl) {
+    var c = cur();
+    var rows = [
+      ['عدد الفواتير', String(st.count)],
+      ['إجمالي الفواتير', money(st.total) + ' ' + c],
+      ['شبكة (مدى/بطاقة)', money(st.net) + ' ' + c],
+      ['كاش', money(st.cash) + ' ' + c],
+      ['تحويلات', money(st.transfer) + ' ' + c],
+      ['المحصّل (عربون)', money(st.collected) + ' ' + c],
+      ['المصاريف', money(st.expenses) + ' ' + c],
+      ['صافي اليوم', money(st.netToday) + ' ' + c],
+      ['النقد المتوقع في الدرج', money(st.expectedCash) + ' ' + c]
+    ];
+    if (cl) {
+      rows.push(['النقد الفعلي في الدرج', money(cl.actual) + ' ' + c]);
+      rows.push(['الفرق', (num(cl.diff) < 0 ? 'عجز ' : (num(cl.diff) > 0 ? 'زيادة ' : 'مطابق ')) + money(Math.abs(num(cl.diff))) + ' ' + c]);
+    }
+    return rows;
+  }
+  function reportA4(iso, st, cl) {
+    var rows = reportRows(iso, st, cl).map(function (r) {
+      return '<tr><th>' + esc(r[0]) + '</th><td>' + esc(r[1]) + '</td></tr>';
+    }).join('');
+    var inv = st.invs.map(function (x) {
+      return '<tr><td>#' + esc(x.serial) + '</td><td>' + esc(x.origNo || '—') + '</td><td>' + payLabel(x.pay) +
+        '</td><td>' + money(x.total) + '</td><td>' + money(x.deposit) + '</td><td>' + esc(x.by || '—') + '</td></tr>';
+    }).join('');
+    var exp = dayRec(iso).expenses.map(function (e) {
+      return '<tr><td colspan="4">' + esc(e.desc || 'مصروف') + '</td><td>' + money(e.amount) + '</td><td>' + esc(e.by || '—') + '</td></tr>';
+    }).join('');
+    return '' +
+      '<div class="sh-head">' +
+        '<div><div class="sh-shop">' + esc(shopName()) + '</div><div class="sh-sub">تقرير اليوم والتقفيل</div></div>' +
+        '<div class="sh-serial"><div class="lbl">التاريخ</div><div class="num">' + fmtDate(iso) + '</div></div>' +
+      '</div>' +
+      '<div class="sh-meta">' +
+        '<div class="sh-box"><span>التاريخ الهجري</span><b>' + hijri(iso) + ' هـ</b></div>' +
+        '<div class="sh-box"><span>التاريخ الميلادي</span><b>' + fmtDate(iso) + ' م</b></div>' +
+        '<div class="sh-box"><span>الحالة</span><b>' + (cl ? 'مقفّل' : 'مفتوح') + '</b></div>' +
+      '</div>' +
+      '<table class="sh-amt">' + rows + '</table>' +
+      '<div class="rep-h">فواتير اليوم</div>' +
+      '<table class="rep-t"><thead><tr><th>سيريال</th><th>أصلي</th><th>الدفع</th><th>الإجمالي</th><th>العربون</th><th>الموظف</th></tr></thead>' +
+        '<tbody>' + (inv || '<tr><td colspan="6">مفيش فواتير</td></tr>') + '</tbody></table>' +
+      (exp ? '<div class="rep-h">المصاريف</div><table class="rep-t"><tbody>' + exp + '</tbody></table>' : '') +
+      '<div class="sh-foot"><span>' + esc(shopName()) + '</span>' +
+        '<span>للشكاوى وخدمة العملاء: ' + esc(complaints()) + '</span>' +
+        '<span>' + (cl ? 'قفله ' + esc(cl.by || '—') + ' — ' + esc(cl.atText || '') : 'طُبع في ' + fmtStamp()) + '</span></div>';
+  }
+  function reportThermal(iso, st, cl) {
+    var c = cur();
+    function line(l, v) { return '<div class="th-line"><span>' + l + '</span><b>' + v + '</b></div>'; }
+    var rows = reportRows(iso, st, cl).map(function (r) { return line(esc(r[0]), esc(r[1])); }).join('');
+    var inv = st.invs.map(function (x) {
+      return line('#' + esc(x.serial) + ' ' + payLabel(x.pay), money(x.deposit) + ' ' + esc(c));
+    }).join('');
+    return '' +
+      '<div class="th-shop">' + esc(shopName()) + '</div>' +
+      '<div class="th-sub">تقرير اليوم والتقفيل</div>' +
+      '<hr class="th-hr">' +
+      line('التاريخ', hijri(iso) + ' هـ<span class="dg">' + fmtDate(iso) + ' م</span>') +
+      '<hr class="th-hr">' + rows + '<hr class="th-hr">' +
+      '<div class="th-sub" style="text-align:center">فواتير اليوم</div>' + (inv || line('—', '—')) +
+      '<hr class="th-hr">' +
+      '<div class="th-thanks">شكراً لتعاملكم</div>' +
+      '<div class="th-comp">للشكاوى وخدمة العملاء: ' + esc(complaints()) + '</div>';
+  }
+  function reportSheet(iso, size) {
+    var st = dayStats(iso);
+    var rec = dayRec(iso);
+    var cl = rec.close || null;
+    var tpl = size === 'thermal' ? 'thermal' : 'a4';
+    var c = calibFor(tpl);
+    var inner = tpl === 'thermal' ? reportThermal(iso, st, cl) : reportA4(iso, st, cl);
+    var style = '--dx:' + c.x + 'mm;--dy:' + c.y + 'mm;--k:' + c.k;
+    var grid = c.grid ? gridHTML(tpl) : '';
+    return '<div class="sheet ' + tpl + (tpl === 'a4' ? ' rep' : '') + '" style="' + style + '">' + grid + '<div class="sheet-in">' + inner + '</div></div>';
+  }
+  function renderDayPrint() {
+    if (!isAdmin()) { backToList(); return; }
+    var iso = view.day || todayISO();
+    var size = view.size === 'thermal' ? 'thermal' : 'a4';
+    view.size = size;
+    app.innerHTML = topbar('<button class="icon-btn" data-act="day" aria-label="رجوع">✕</button>') +
+      '<main class="wrap">' +
+        '<div class="pv-head"><div class="seg" id="seg">' +
+          '<button data-size="a4" class="' + (size === 'a4' ? 'on' : '') + '">A4</button>' +
+          '<button data-size="thermal" class="' + (size === 'thermal' ? 'on' : '') + '">حراري 80مم</button>' +
+        '</div></div>' +
+        '<p class="pv-note">تقرير يوم ' + fmtDate(iso) + ' — ' + hijri(iso) + ' هـ.</p>' +
+        '<div class="pv-stage"><div class="pv-inner" id="pvInner">' + reportSheet(iso, size) + '</div></div>' +
+        '<div class="pv-actions">' +
+          '<button class="btn primary" id="printBtn">طباعة التقرير</button>' +
+          '<button class="btn ghost" data-act="day">رجوع لليومية</button>' +
+        '</div>' +
+      '</main>';
+    fitBoxes(document.getElementById('pvInner'));
+    fitSheet();
+    document.getElementById('seg').addEventListener('click', function (e) {
+      var b = e.target.closest('button[data-size]');
+      if (!b) return;
+      view.size = b.getAttribute('data-size');
+      render();
+    });
+    document.getElementById('printBtn').addEventListener('click', function () {
+      printHTML(reportSheet(iso, view.size), view.size);
+    });
+  }
+
+  /* ---------------- users ---------------- */
+  function renderUsers() {
+    if (!isAdmin()) { backToList(); return; }
+    var us = users();
+    var rows = us.map(function (u) {
+      var self = me() && me().id === u.id;
+      return '<div class="urow">' +
+        '<div class="ui"><b>' + esc(u.name) + (self ? ' (أنت)' : '') + '</b><span>' + roleLabel(u.role) + '</span></div>' +
+        '<button class="btn ghost sm" data-act="upin" data-id="' + u.id + '">تغيير الرقم</button>' +
+        (self ? '' : '<button class="btn danger sm" data-act="udel" data-id="' + u.id + '">حذف</button>') +
+        '</div>';
+    }).join('');
+    app.innerHTML = topbar() +
+      '<main class="wrap narrow">' +
+        '<div class="sect"><h3>المستخدمين</h3><div class="body">' + rows +
+          '<p class="note">المدير: كل حاجة. المستخدم: يعمل فواتير ويطبع ويبعت للزبونة بس — من غير تقارير ولا إعدادات ولا حذف.</p>' +
+        '</div></div>' +
+        '<div class="sect"><h3>إضافة مستخدم</h3><div class="body">' +
+          '<div class="field"><label for="u_name">الاسم</label><input id="u_name" placeholder="اسم الموظف"></div>' +
+          '<div class="field"><label for="u_pin">رقم الدخول (4 إلى 6 أرقام)</label>' +
+            '<input id="u_pin" inputmode="numeric" autocomplete="off" placeholder="مثال: 4321"></div>' +
+          '<div class="field"><label for="u_role">الصلاحية</label><select id="u_role">' +
+            '<option value="user">مستخدم (فواتير بس)</option>' +
+            '<option value="admin">مدير (كل حاجة)</option>' +
+          '</select></div>' +
+          '<button class="btn primary block" id="u_add">إضافة المستخدم</button>' +
+        '</div></div>' +
+        '<div class="sect"><h3>خروج</h3><div class="body">' +
+          '<button class="btn ghost block" data-act="logout">تسجيل الخروج (' + esc((me() || {}).name || '') + ')</button>' +
+        '</div></div>' +
+        appFoot() +
+      '</main>' + tabbar('users');
+    document.getElementById('u_add').addEventListener('click', function () {
+      var n = document.getElementById('u_name').value.trim();
+      var p = document.getElementById('u_pin').value.trim();
+      var r = document.getElementById('u_role').value;
+      if (!n) { toast('اكتب اسم المستخدم'); return; }
+      if (!pinOK(p)) { toast('رقم الدخول 4 إلى 6 أرقام'); return; }
+      if (users().some(function (x) { return x.name === n; })) { toast('الاسم موجود بالفعل'); return; }
+      S.users.push({ id: uid(), name: n, pin: p, role: r });
+      persist();
+      toast('تم إضافة ' + n);
+      render();
+    });
+  }
+
+
+  /* ---------------- nav ---------------- */
+  function tabbar(active) {
+    var items = [{ k: 'list', t: 'الفواتير', i: '🧾' }];
+    if (isAdmin()) {
+      items.push({ k: 'day', t: 'اليومية', i: '📅' });
+      items.push({ k: 'users', t: 'المستخدمين', i: '👤' });
+      items.push({ k: 'settings', t: 'الإعدادات', i: '⚙' });
+    }
+    if (items.length < 2) return '';
+    return '<nav class="tabbar">' + items.map(function (x) {
+      return '<button data-act="tab" data-tab="' + x.k + '" class="' + (active === x.k ? 'on' : '') + '">' +
+        '<span class="ti">' + x.i + '</span><span>' + x.t + '</span></button>';
+    }).join('') + '</nav>';
+  }
+
   /* ---------------- events / render ---------------- */
   app.addEventListener('click', function (e) {
     var b = e.target.closest('button[data-act]');
@@ -927,7 +1424,51 @@
     if (act === 'print') { view.name = 'preview'; view.id = id; view.size = 'a4'; render(); }
     else if (act === 'edit') { openForm(id); }
     else if (act === 'send') { view.name = 'send'; view.id = id; render(); }
+    else if (act === 'logout') { logout(); }
+    else if (act === 'tab') {
+      var tab = b.getAttribute('data-tab');
+      if (tab === 'day' && !view.day) view.day = todayISO();
+      view.name = tab; view.id = null;
+      render();
+    }
+    else if (act === 'day') { view.day = b.getAttribute('data-day') || view.day || todayISO(); view.name = 'day'; render(); }
+    else if (act === 'daymove') {
+      view.day = shiftDay(view.day || todayISO(), parseInt(b.getAttribute('data-n'), 10) || 0);
+      render();
+    }
+    else if (act === 'daytoday') { view.day = todayISO(); render(); }
+    else if (act === 'close') { view.name = 'close'; render(); }
+    else if (act === 'dayprint') { view.name = 'dayprint'; view.size = 'a4'; render(); }
+    else if (act === 'expdel') {
+      var rec = dayRec(view.day || todayISO());
+      rec.expenses = rec.expenses.filter(function (x) { return x.id !== id; });
+      persist();
+      toast('تم حذف المصروف');
+      render();
+    }
+    else if (act === 'upin') {
+      var u = users().filter(function (x) { return x.id === id; })[0];
+      if (!u) return;
+      var np = prompt('رقم الدخول الجديد لـ ' + u.name + ' (4 إلى 6 أرقام)', '');
+      if (np === null) return;
+      if (!pinOK(np.trim())) { toast('الرقم لازم 4 إلى 6 أرقام'); return; }
+      u.pin = np.trim();
+      persist();
+      toast('تم تغيير الرقم');
+      render();
+    }
+    else if (act === 'udel') {
+      if (users().length <= 1) { toast('لازم يفضل مستخدم واحد على الأقل'); return; }
+      var uu = users().filter(function (x) { return x.id === id; })[0];
+      if (!uu) return;
+      if (!confirm('تحذف المستخدم ' + uu.name + '؟')) return;
+      S.users = users().filter(function (x) { return x.id !== id; });
+      persist();
+      toast('تم الحذف');
+      render();
+    }
     else if (act === 'del') {
+      if (!isAdmin()) { toast('الحذف للمدير بس'); return; }
       var inv = getInv(id);
       if (!inv) return;
       if (!confirm('تحذف فاتورة سيريال #' + inv.serial + '؟ السيريال مش هيتكرر تاني.')) return;
@@ -939,11 +1480,16 @@
   });
 
   function render() {
+    if (!me()) { renderLogin(); window.scrollTo(0, 0); return; }
     if (view.name === 'form') renderForm();
     else if (view.name === 'preview') renderPreview();
     else if (view.name === 'settings') renderSettings();
     else if (view.name === 'calib') renderCalib();
     else if (view.name === 'send') renderSend();
+    else if (view.name === 'day') renderDay();
+    else if (view.name === 'close') renderClose();
+    else if (view.name === 'dayprint') renderDayPrint();
+    else if (view.name === 'users') renderUsers();
     else renderList();
     window.scrollTo(0, 0);
   }
