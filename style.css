@@ -264,12 +264,15 @@ a{color:var(--brand2)}
   #app,.toast,.fab{display:none !important}
   .print-root{display:block !important}
   .sheet{box-shadow:none !important;border-radius:0 !important;transform:none !important}
-  .sheet.a4,.sheet.a5,.sheet.thermal{min-height:0}
+  .sheet.a4,.sheet.a5,.sheet.thermal{min-height:0;overflow:visible}
 }
 
 .sheet-in{transform:translate(var(--dx,0mm),var(--dy,0mm))}
 .sheet,.sheet *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .gridlayer{position:absolute;inset:0;pointer-events:none;z-index:5}
+.sheet.a4 .gridlayer{height:297mm}
+.sheet.a5 .gridlayer{height:210mm}
+.sheet.thermal .gridlayer{height:140mm}
 .gridlayer i{position:absolute;background:rgba(220,38,38,.45)}
 .gridlayer i.v{top:0;bottom:0;width:.2mm}
 .gridlayer i.h{left:0;right:0;height:.2mm}
