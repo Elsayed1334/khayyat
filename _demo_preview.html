@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>خياط — برنامج فواتير الخياطة</title>
+<meta name="description" content="برنامج فواتير خياط بسيط: رقم فاتورة أصلي وسيريال بيزيد لوحده، تاريخ الفاتورة والتسليم، اسم الخياط والمعلم والفني الثالث، الإجمالي والعربون والمتبقي، وطباعة A4 وA5 وحرارية.">
+<meta name="theme-color" content="#0f3d3e">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app"></div>
+<div id="printRoot" class="print-root"></div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script src="app.js"></script>
+<script>setTimeout(function(){document.querySelector("[data-act=print]").click();document.querySelector("[data-size=thermal]").click();},300);</script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>demo</title></head><body><script>
+var data={v:1,counter:3,invoices:[
+ {id:'i1',serial:1,origNo:'1204',invDate:'2026-12-18',delivDate:'2026-12-25',tailor:'أبو محمد',teacher:'سيد إبراهيم',tech3:'حسن',total:1250,deposit:500,createdAt:'2026-12-18T10:00:00Z'},
+ {id:'i2',serial:2,origNo:'1205',invDate:'2026-12-20',delivDate:'2026-12-27',tailor:'أبو محمد',teacher:'سيد إبراهيم',tech3:'حسن',total:480,deposit:480,createdAt:'2026-12-20T10:00:00Z'},
+ {id:'i3',serial:3,origNo:'',invDate:'2026-12-23',delivDate:'2027-01-02',tailor:'محمود',teacher:'سيد إبراهيم',tech3:'كريم',total:2100,deposit:700,createdAt:'2026-12-23T10:00:00Z'}
+],settings:{shop:'خياط الأناقة',tailor:'أبو محمد',teacher:'سيد إبراهيم',tech3:'حسن',currency:'ر.س'}};
+localStorage.setItem('khayyat_v1',JSON.stringify(data));
+var to=new URLSearchParams(location.search).get('to')||'_demo_list.html';
+location.replace('./'+to);
+</script></body></html>
