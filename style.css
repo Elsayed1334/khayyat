@@ -390,6 +390,7 @@ body{padding-bottom:calc(66px + env(safe-area-inset-bottom))}
 
 .badge.done{background:#e8f4ec;border-color:#b9dcc6;color:#1f7a4d}
 .filterseg{margin-bottom:10px}
+.req{color:#b4462f;font-weight:800}
 .filterseg button{flex:1;font-size:12.5px}
 .th-sign{text-align:center;font-size:calc(2.9mm * var(--k,1));margin-top:3mm;border-top:.3mm dashed #000;padding-top:1.5mm}
 

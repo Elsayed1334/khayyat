@@ -372,7 +372,7 @@
               '<input id="f_teacher" placeholder="اسم المعلم" value="' + esc(v.teacher) + '"></div>' +
             '<div class="field full"><label for="f_tech3">الفني الثالث</label>' +
               '<input id="f_tech3" placeholder="اسم الفني الثالث" value="' + esc(v.tech3) + '"></div>' +
-            '<div class="field"><label for="f_cust">اسم الزبونة (اختياري)</label>' +
+            '<div class="field"><label for="f_cust">اسم الزبونة <b class="req">*</b></label>' +
               '<input id="f_cust" placeholder="اسم الزبونة" value="' + esc(v.cust || '') + '"></div>' +
             '<div class="field full"><label for="f_phone">جوال الزبونة (اختياري — بيستخدم في الإرسال واتساب)</label>' +
               '<input id="f_phone" inputmode="tel" autocomplete="tel" placeholder="05xxxxxxxx" value="' + esc(v.phone || '') + '">' +
@@ -444,6 +444,11 @@
         deposit: num(depEl.value)
       };
       var rawPhone = document.getElementById('f_phone').value.trim();
+      if (!data.cust) {
+        toast('اسم الزبونة مطلوب');
+        document.getElementById('f_cust').focus();
+        return;
+      }
       if (rawPhone && !phoneOK(rawPhone)) {
         toast('جوال الزبونة لازم 10 أرقام تبدأ بـ 05');
         document.getElementById('f_phone').focus();
@@ -1474,9 +1479,10 @@
     if (raw.length < 2) return [];
     return S.invoices.filter(function (x) {
       var o = String(x.origNo || '').toLowerCase();
+      var cu = String(x.cust || '').toLowerCase();
       var s = String(x.serial || '');
       var p = String(x.phone || '');
-      return (o && o.indexOf(raw) > -1) || (s && s.indexOf(raw) > -1) ||
+      return (o && o.indexOf(raw) > -1) || (cu && cu.indexOf(raw) > -1) || (s && s.indexOf(raw) > -1) ||
         (digits && p.indexOf(digits) > -1) || (p && p.indexOf(raw) > -1);
     }).sort(function (a, b) { return num(b.serial) - num(a.serial); });
   }
