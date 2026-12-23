@@ -514,11 +514,6 @@
     });
     app.innerHTML = topbar('<button class="icon-btn" id="back" aria-label="رجوع">✕</button>') +
       '<main class="wrap">' +
-        '<div class="sect"><h3>تثبيت البرنامج</h3><div class="body">' +
-          '<p class="note" style="margin-top:0">البرنامج بيشتغل أوفلاين بعد أول فتح، وبيتثبت كتطبيق على الكمبيوتر أو الموبايل من غير متجر.</p>' +
-          '<button class="btn ghost" id="installBtn">تثبيت على الجهاز</button>' +
-          '<p class="note" id="installHint"></p>' +
-        '</div></div>' +
         '<div class="sect"><h3>معايرة الطباعة</h3><div class="body">' +
           '<div class="seg" id="cseg" style="margin-bottom:14px">' + tabs + '</div>' +
           calibRow('إزاحة أفقية', 'cx', 'cxn', c.x, '0.5') +
@@ -606,6 +601,11 @@
           '<div class="field"><label for="s_next">السيريال الجاي</label>' +
             '<input id="s_next" type="number" min="1" step="1" value="' + (S.counter + 1) + '"></div>' +
           '<p class="note">بيزيد لوحده مع كل فاتورة ومش بيتكرر. غيّره بس لو بدأت من رقم قديم في دفترك — مش هيقبل رقم أقل من آخر سيريال مستخدم (' + maxSerial() + ').</p>' +
+        '</div></div>' +
+        '<div class="sect"><h3>تثبيت البرنامج</h3><div class="body">' +
+          '<p class="note" style="margin-top:0">البرنامج بيشتغل أوفلاين بعد أول فتح، وبيتثبت كتطبيق على الكمبيوتر أو الموبايل من غير متجر.</p>' +
+          '<button class="btn ghost" id="installBtn">تثبيت على الجهاز</button>' +
+          '<p class="note" id="installHint"></p>' +
         '</div></div>' +
         '<div class="sect"><h3>معايرة الطباعة</h3><div class="body">' +
           '<p class="note" style="margin-top:0">لو بتطبع على ورق فواتير مطبوع جاهز، اضبط إزاحة كل قالب (A4 / A5 / حراري) وحجم الخط من هنا.</p>' +
