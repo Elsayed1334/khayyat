@@ -530,6 +530,7 @@
           '<p class="note">اطبع ورقة عادية بالشبكة، حطها فوق الورق المطبوع، وقيس الفرق. بعدها عدّل الإزاحة لحد ما الكلام يقع جوه الخانات.</p>' +
         '</div></div>' +
         '<div class="pv-stage"><div class="pv-inner" id="pvInner">' + sheetFor(sampleInvoice(), size) + '</div></div>' +
+        '<p class="pv-note">في نافذة الطباعة: الهوامش <b>بلا (None)</b>، المقياس <b>100%</b>، وشغّل <b>رسومات الخلفية</b> لو محتاج الشبكة تطلع. لو الورق مطبوع جاهز، اختار نفس مقاس الورقة من إعدادات الطابعة.</p>' +
         '<div class="pv-actions">' +
           '<button class="btn primary" id="cPrint">طباعة تجريبية</button>' +
           '<button class="btn ghost" id="cSave">حفظ</button>' +
