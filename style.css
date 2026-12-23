@@ -145,8 +145,8 @@ a{color:var(--brand2)}
 .seg button.on{background:#fff;color:var(--brand);box-shadow:0 1px 4px rgba(0,0,0,.08)}
 .pv-note{font-size:12px;color:var(--ink2);margin:0 0 10px}
 .pv-stage{background:#e6e1d4;border:1px solid var(--line);border-radius:14px;padding:12px;overflow:auto}
-.pv-inner{display:flex;justify-content:center;margin:0 auto;transform-origin:top center}
-.pv-inner .sheet{box-shadow:0 8px 28px rgba(0,0,0,.18);border-radius:2px}
+.pv-inner{display:flex;align-items:flex-start;justify-content:center;margin:0 auto;transform-origin:top center}
+.pv-inner .sheet{flex:0 0 auto;box-shadow:0 8px 28px rgba(0,0,0,.18);border-radius:2px}
 .pv-actions{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
 .pv-actions .btn{flex:1;min-width:140px}
 
@@ -177,7 +177,7 @@ a{color:var(--brand2)}
 .toast.show{opacity:1;transform:none}
 
 /* ================= PRINT SHEETS ================= */
-.print-root{display:none}
+.print-root{position:fixed;top:0;left:-10000px;visibility:hidden}
 .sheet{
   --k:1;position:relative;overflow:hidden;
   background:#fff;color:#000;box-sizing:border-box;
@@ -197,7 +197,7 @@ a{color:var(--brand2)}
 .sh-meta{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3mm;margin-top:5mm}
 .sh-box{border:.3mm solid #bdbdbd;border-radius:2mm;padding:2.2mm 3mm}
 .sh-box span{display:block;font-size:calc(2.9mm * var(--k,1));color:#555;margin-bottom:.6mm}
-.sh-box b{display:block;font-size:calc(3.8mm * var(--k,1));font-weight:700;font-variant-numeric:tabular-nums}
+.sh-box b{display:block;white-space:nowrap;font-size:calc(3.8mm * var(--k,1));font-weight:700;font-variant-numeric:tabular-nums}
 
 .sh-staff{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3mm;margin-top:3mm}
 .sh-staff .sh-box b{font-size:calc(4.2mm * var(--k,1))}
@@ -235,8 +235,8 @@ a{color:var(--brand2)}
 .sheet.a4 .sh-staff{margin-top:4mm;gap:4mm}
 .sheet.a4 .sh-box{padding:3mm 4mm}
 .sheet.a4 .sh-box span{font-size:calc(3.4mm * var(--k,1));margin-bottom:1mm}
-.sheet.a4 .sh-box b{font-size:calc(4.6mm * var(--k,1))}
-.sheet.a4 .sh-staff .sh-box b{font-size:calc(5mm * var(--k,1))}
+.sheet.a4 .sh-box b{font-size:calc(4.2mm * var(--k,1))}
+.sheet.a4 .sh-staff .sh-box b{font-size:calc(4.6mm * var(--k,1))}
 .sheet.a4 .sh-amt{margin-top:9mm}
 .sheet.a4 .sh-amt th,.sheet.a4 .sh-amt td{font-size:calc(4.6mm * var(--k,1));padding:4.2mm 4.5mm}
 .sheet.a4 .sh-amt tr.due th,.sheet.a4 .sh-amt tr.due td{font-size:calc(5.4mm * var(--k,1))}
@@ -244,6 +244,14 @@ a{color:var(--brand2)}
 
 /* thermal 80mm */
 .sheet.thermal{font-size:calc(3.3mm * var(--k,1));line-height:1.5}
+
+/* ---------- قالب حراري على A4 ---------- */
+.sheet.a4r{width:210mm;min-height:297mm;padding:0}
+.sheet.a4r .sheet-in{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;min-height:297mm;width:100%}
+.sheet.a4r.pos-center .sheet-in{justify-content:center}
+.sheet.a4r .a4r-wrap{width:80mm}
+.sheet.a4r .a4r-col{width:80mm;box-shadow:none;border-radius:0;background:#fff}
+.sheet.a4r .a4r-col{outline:.3mm dashed #c9c9c9}
 .th-shop{text-align:center;font-size:calc(4.6mm * var(--k,1));font-weight:800;color:#000}
 .th-sub{text-align:center;font-size:calc(3.1mm * var(--k,1));margin-bottom:1.5mm}
 .th-hr{border:0;border-top:.3mm dashed #000;margin:2mm 0}
@@ -262,9 +270,9 @@ a{color:var(--brand2)}
 @media print{
   html,body{background:#fff !important;margin:0 !important;padding:0 !important}
   #app,.toast,.fab{display:none !important}
-  .print-root{display:block !important}
+  .print-root{display:block !important;position:static !important;visibility:visible !important}
   .sheet{box-shadow:none !important;border-radius:0 !important;transform:none !important}
-  .sheet.a4,.sheet.a5,.sheet.thermal{min-height:0;overflow:visible}
+  .sheet.a4,.sheet.a5,.sheet.thermal,.sheet.a4r{min-height:0;overflow:visible}
 }
 
 .sheet-in{transform:translate(var(--dx,0mm),var(--dy,0mm))}
@@ -273,6 +281,7 @@ a{color:var(--brand2)}
 .sheet.a4 .gridlayer{height:297mm}
 .sheet.a5 .gridlayer{height:210mm}
 .sheet.thermal .gridlayer{height:140mm}
+.sheet.a4r .gridlayer{height:297mm}
 .gridlayer i{position:absolute;background:rgba(220,38,38,.45)}
 .gridlayer i.v{top:0;bottom:0;width:.2mm}
 .gridlayer i.h{left:0;right:0;height:.2mm}

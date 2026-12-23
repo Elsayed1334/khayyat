@@ -6,6 +6,7 @@
   var SIZES = {
     a4: { name: 'A4', page: 'A4 portrait' },
     a5: { name: 'A5', page: 'A5 portrait' },
+    a4r: { name: 'حراري على A4', page: 'A4 portrait' },
     thermal: { name: 'حراري 80مم', page: '80mm 140mm' }
   };
 
@@ -27,9 +28,11 @@
       v: 1, counter: 0, invoices: [],
       settings: {
         shop: '', tailor: '', teacher: '', tech3: '', currency: 'ر.س',
+        a4rPos: 'top',
         calib: {
           a4: { x: 0, y: 0, k: 1, grid: false },
           a5: { x: 0, y: 0, k: 1, grid: false },
+          a4r: { x: 0, y: 0, k: 1, grid: false },
           thermal: { x: 0, y: 0, k: 1, grid: false }
         }
       }
@@ -370,6 +373,10 @@
         '<div class="sh-foot"><span>' + esc(shopName()) + '</span><span>طُبعت في ' + fmtStamp() + '</span></div>' +
       '</div>';
   }
+  function a4ReceiptSheet(inv) {
+    var t = thermalSheet(inv).replace(/^\s*<div class="sheet thermal">/, '<div class="sheet thermal a4r-col">');
+    return '<div class="a4r-wrap">' + t + '</div>';
+  }
   function thermalSheet(inv) {
     var c = cur();
     function line(label, val) {
@@ -397,17 +404,23 @@
         '<div class="th-thanks">شكراً لتعاملكم</div>' +
       '</div>';
   }
-  var PAGE_DIMS = { a4: [210, 297], a5: [148, 210], thermal: [80, 140] };
+  var PAGE_DIMS = { a4: [210, 297], a5: [148, 210], a4r: [210, 297], thermal: [80, 140] };
+  function paperDims(size) {
+    return PAGE_DIMS[size] || [210, 297];
+  }
+  function pageSizeFor(size) {
+    return (SIZES[size] && SIZES[size].page) || 'A4 portrait';
+  }
   function ensureCalib() {
     if (!S.settings.calib) S.settings.calib = {};
-    ['a4', 'a5', 'thermal'].forEach(function (k) {
+    ['a4', 'a5', 'a4r', 'thermal'].forEach(function (k) {
       var c = S.settings.calib[k] || {};
       S.settings.calib[k] = { x: num(c.x), y: num(c.y), k: c.k ? num(c.k) : 1, grid: !!c.grid };
     });
   }
   function calibFor(size) { ensureCalib(); return S.settings.calib[size]; }
   function gridHTML(size) {
-    var d = PAGE_DIMS[size] || [210, 297], w = d[0], h = d[1], out = '', i;
+    var d = paperDims(size), w = d[0], h = d[1], out = '', i;
     for (i = 10; i < w; i += 10) out += '<i class="v" style="left:' + i + 'mm"></i>';
     for (i = 10; i < h; i += 10) out += '<i class="h" style="top:' + i + 'mm"></i>';
     for (i = 20; i < w; i += 20) out += '<b style="left:' + (i + 0.6) + 'mm;top:0.8mm">' + i + '</b>';
@@ -416,14 +429,33 @@
   }
   function sheetFor(inv, size) {
     var c = calibFor(size);
-    var html = size === 'thermal' ? thermalSheet(inv) : wideSheet(inv, size);
+    var html = size === 'thermal' ? thermalSheet(inv) : (size === 'a4r' ? a4ReceiptSheet(inv) : wideSheet(inv, size));
     var inner = html.replace(/^\s*<div class="sheet [^"]*">/, '').replace(/<\/div>\s*$/, '');
     var style = '--dx:' + c.x + 'mm;--dy:' + c.y + 'mm;--k:' + c.k;
     var grid = c.grid ? gridHTML(size) : '';
-    return '<div class="sheet ' + size + '" style="' + style + '">' + grid +
+    var cls = size + (size === 'a4r' && (S.settings.a4rPos === 'center') ? ' pos-center' : '');
+    return '<div class="sheet ' + cls + '" style="' + style + '">' + grid +
       '<div class="sheet-in">' + inner + '</div></div>';
   }
 
+  /* تصغير تلقائي لقيمة الخانة لو أطول من عرضها */
+  function fitBoxes(root) {
+    if (!root) return;
+    var els = root.querySelectorAll('.sh-box b, .th-line b');
+    Array.prototype.forEach.call(els, function (el) {
+      el.style.fontSize = '';
+      var base = parseFloat(getComputedStyle(el).fontSize) || 0;
+      if (!base) return;
+      var min = base * 0.55, guard = 0;
+      while (el.scrollWidth > el.clientWidth + 1 && guard < 16) {
+        var cur = parseFloat(getComputedStyle(el).fontSize) || base;
+        var next = Math.max(min, cur * 0.94);
+        el.style.fontSize = next + 'px';
+        if (next <= min) break;
+        guard++;
+      }
+    });
+  }
   /* ---------------- preview ---------------- */
   function renderPreview() {
     var inv = getInv(view.id);
@@ -448,6 +480,7 @@
         '</div>' +
       '</main>';
 
+    fitBoxes(document.getElementById('pvInner'));
     fitSheet();
     document.getElementById('seg').addEventListener('click', function (e) {
       var b = e.target.closest('button[data-size]');
@@ -479,8 +512,9 @@
     inner.style.width = Math.ceil(w * sc) + 'px';
   }
   function doPrint(inv) {
-    pageStyle.textContent = '@page{size:' + SIZES[view.size].page + ';margin:0}';
+    pageStyle.textContent = '@page{size:' + pageSizeFor(view.size) + ';margin:0}';
     printRoot.innerHTML = sheetFor(inv, view.size);
+    fitBoxes(printRoot);
     setTimeout(function () { window.print(); }, 60);
   }
   window.addEventListener('afterprint', function () { printRoot.innerHTML = ''; });
@@ -522,6 +556,10 @@
             '<input type="range" id="ck" min="60" max="140" step="1" value="' + Math.round(c.k * 100) + '">' +
             '<span id="ckv" style="min-width:56px;text-align:center">' + Math.round(c.k * 100) + '%</span></div>' +
           '<label class="chk"><input type="checkbox" id="cgrid"' + (c.grid ? ' checked' : '') + '> طباعة شبكة معايرة (خط كل 10 مم)</label>' +
+          (size === 'a4r' ? '<div class="seg" id="cpos" style="margin-top:10px">' +
+            '<button data-pos="top" class="' + (S.settings.a4rPos === 'center' ? '' : 'on') + '">الإيصال فوق</button>' +
+            '<button data-pos="center" class="' + (S.settings.a4rPos === 'center' ? 'on' : '') + '">الإيصال وسط</button>' +
+          '</div>' : '') +
           '<p class="note">اطبع ورقة عادية بالشبكة، حطها فوق الورق المطبوع، وقيس الفرق. بعدها عدّل الإزاحة لحد ما الكلام يقع جوه الخانات.</p>' +
         '</div></div>' +
         '<div class="pv-stage"><div class="pv-inner" id="pvInner">' + sheetFor(sampleInvoice(), size) + '</div></div>' +
@@ -531,9 +569,12 @@
           '<button class="btn ghost" id="cSave">حفظ</button>' +
         '</div>' +
       '</main>';
+    fitBoxes(document.getElementById('pvInner'));
     fitSheet();
     function refresh() {
-      document.getElementById('pvInner').innerHTML = sheetFor(sampleInvoice(), view.size);
+      var box = document.getElementById('pvInner');
+      box.innerHTML = sheetFor(sampleInvoice(), view.size);
+      fitBoxes(box);
       fitSheet();
     }
     function bindNum(rangeId, numId, key) {
@@ -555,6 +596,17 @@
       document.getElementById('ckv').textContent = Math.round(v * 100) + '%';
       refresh();
     });
+    var cpos = document.getElementById('cpos');
+    if (cpos) cpos.addEventListener('click', function (e) {
+      var b = e.target.closest('button[data-pos]');
+      if (!b) return;
+      S.settings.a4rPos = b.getAttribute('data-pos');
+      persist();
+      Array.prototype.forEach.call(cpos.querySelectorAll('button'), function (x) {
+        x.classList.toggle('on', x === b);
+      });
+      refresh();
+    });
     document.getElementById('cgrid').addEventListener('change', function () {
       calibFor(view.size).grid = this.checked;
       refresh();
@@ -574,8 +626,9 @@
       if (view.id) { view.name = 'preview'; render(); } else backToList();
     });
     document.getElementById('cPrint').addEventListener('click', function () {
-      pageStyle.textContent = '@page{size:' + SIZES[view.size].page + ';margin:0}';
+      pageStyle.textContent = '@page{size:' + pageSizeFor(view.size) + ';margin:0}';
       printRoot.innerHTML = sheetFor(sampleInvoice(), view.size);
+      fitBoxes(printRoot);
       setTimeout(function () { window.print(); }, 60);
     });
   }
@@ -608,7 +661,7 @@
           '<p class="note" id="installHint"></p>' +
         '</div></div>' +
         '<div class="sect"><h3>معايرة الطباعة</h3><div class="body">' +
-          '<p class="note" style="margin-top:0">لو بتطبع على ورق فواتير مطبوع جاهز، اضبط إزاحة كل قالب (A4 / A5 / حراري) وحجم الخط من هنا.</p>' +
+          '<p class="note" style="margin-top:0">لو بتطبع على ورق فواتير مطبوع جاهز، اضبط إزاحة كل قالب (A4 / A5 / عريضة / حراري) وحجم الخط من هنا — كل قالب بيتحفظ لوحده.</p>' +
           '<button class="btn ghost" id="calibOpen">فتح معايرة الطباعة</button>' +
         '</div></div>' +
         '<div class="sect"><h3>نسخة احتياطية</h3><div class="body">' +
