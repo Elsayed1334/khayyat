@@ -896,13 +896,16 @@
           '<p class="note" style="margin-top:0">لو بتطبع على ورق فواتير مطبوع جاهز، اضبط إزاحة كل قالب (A4 / A5 / حراري على A4 / حراري 80مم) وحجم الخط من هنا — كل قالب بيتحفظ لوحده.</p>' +
           '<button class="btn ghost" id="calibOpen">فتح معايرة الطباعة</button>' +
         '</div></div>' +
-        '<div class="sect"><h3>نسخة احتياطية</h3><div class="body">' +
+        '<div class="sect"><h3>النسخ الاحتياطي</h3><div class="body">' +
           '<div class="row-btns">' +
-            '<button class="btn ghost" id="expBtn">تصدير نسخة</button>' +
-            '<button class="btn ghost" id="impBtn">استيراد نسخة</button>' +
+            '<button class="btn primary" id="expBtn">نسخة احتياطية (JSON + Excel)</button>' +
+            '<button class="btn ghost" id="expCsv">فواتير Excel (CSV)</button>' +
+          '</div>' +
+          '<div class="row-btns" style="margin-top:8px">' +
+            '<button class="btn ghost" id="impBtn">استرجاع من نسخة</button>' +
             '<input id="impFile" type="file" accept="application/json,.json" style="display:none">' +
           '</div>' +
-          '<p class="note">البيانات محفوظة على الجهاز ده بس. صدّر نسخة لو هتفتح البرنامج من جهاز تاني أو عايز تأمّنها.</p>' +
+          '<p class="note">النسخة بتنزل على الجهاز اللي انت عليه (كمبيوتر أو جوال). البيانات محفوظة جوه متصفح الجهاز ده بس — مفيش سيرفر ولا سحابة، ومفيش تزامن بين جهازين. لو عايز نفس البيانات على جهاز تاني: نزّل النسخة من هنا واسترجعها هناك.</p>' +
         '</div></div>' +
         '<div class="form-actions"><button class="btn primary block" id="saveSet">حفظ الإعدادات</button></div>' +
         appFoot() +
@@ -944,18 +947,45 @@
       : 'لو الزرار مش شغال: من Chrome أو Edge افتح القائمة (⋮) واختار «تثبيت التطبيق» أو «Install app».';
     document.getElementById('calibOpen').addEventListener('click', function () { view.size = 'a4'; view.name = 'calib'; render(); });
     document.getElementById('expBtn').addEventListener('click', exportData);
+    document.getElementById('expCsv').addEventListener('click', function () { exportCSV(); toast('تم تنزيل ملف الفواتير CSV'); });
     document.getElementById('impBtn').addEventListener('click', function () { document.getElementById('impFile').click(); });
     document.getElementById('impFile').addEventListener('change', importData);
   }
-  function exportData() {
-    var blob = new Blob([JSON.stringify(S, null, 2)], { type: 'application/json' });
+  function download(filename, text, mime) {
+    var blob = new Blob([text], { type: mime || 'application/json;charset=utf-8' });
     var a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = 'khayyat-backup-' + todayISO() + '.json';
+    a.download = filename;
     document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(function () { URL.revokeObjectURL(a.href); }, 3000);
-    toast('تم تصدير النسخة');
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
   }
+  function csvCell(v) {
+    var s = String(v == null ? '' : v);
+    return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  }
+  function invoicesCSV() {
+    var head = ['سيريال', 'رقم الفاتورة الأصلي', 'اسم الزبونة', 'الجوال', 'تاريخ الفاتورة', 'تاريخ التسليم',
+      'المصمم', 'الخياط', 'الفني الثالث', 'الإجمالي', 'العربون', 'مدفوع عند التسليم', 'المتبقي',
+      'طريقة الدفع', 'الحالة', 'الموظف'];
+    var rows = [head.join(',')];
+    S.invoices.slice().sort(function (a, b) { return num(a.serial) - num(b.serial); }).forEach(function (x) {
+      var d = delivInfo(x);
+      rows.push([x.serial, x.origNo || '', x.cust || '', x.phone || '', fmtDate(x.invDate),
+        x.delivDate ? fmtDate(x.delivDate) : '', x.designer || '', x.tailor || '', x.tech3 || '',
+        num(x.total), num(x.deposit), isDelivered(x) ? num(d.paid) : 0, remaining(x),
+        payLabel(x.pay), isDelivered(x) ? 'مسلّمة' : 'غير مسلّمة', x.by || ''].map(csvCell).join(','));
+    });
+    return '\ufeff' + rows.join('\r\n');
+  }
+  function exportCSV() {
+    download('فواتير-' + todayISO() + '.csv', invoicesCSV(), 'text/csv;charset=utf-8');
+  }
+  function exportData() {
+    download('نسخة-برنامج-فاتورة-' + todayISO() + '.json', JSON.stringify(S, null, 2));
+    setTimeout(exportCSV, 400);
+    toast('تم تنزيل النسخة (JSON + CSV)');
+  }
+
   function importData(e) {
     var f = e.target.files && e.target.files[0];
     if (!f) return;
@@ -966,7 +996,15 @@
         if (!o || !Array.isArray(o.invoices)) throw new Error('bad');
         if (!confirm('هيتم استبدال كل الفواتير الحالية بالنسخة المستوردة (' + o.invoices.length + ' فاتورة). تكمل؟')) return;
         var d = defaults();
-        S = { v: 1, invoices: o.invoices, counter: Number(o.counter) || maxSerial(), settings: Object.assign(d.settings, o.settings || {}) };
+        var keepUid = S.session && S.session.uid;
+        S = {
+          v: 1, invoices: o.invoices, counter: Number(o.counter) || maxSerial(),
+          settings: Object.assign(d.settings, o.settings || {}),
+          users: (Array.isArray(o.users) && o.users.length) ? o.users : users(),
+          days: (o.days && typeof o.days === 'object') ? o.days : {},
+          session: null
+        };
+        S.session = S.users.some(function (u) { return u.id === keepUid; }) ? { uid: keepUid, at: new Date().toISOString() } : null;
         persist();
         toast('تم استيراد ' + S.invoices.length + ' فاتورة');
         backToList();
