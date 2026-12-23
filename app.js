@@ -60,7 +60,7 @@
           if (!o.session || !o.session.uid) o.session = null;
           o.invoices.forEach(function (x) {
             if (!x.pay) x.pay = 'cash';
-            if (x.designer && x.teacher && x.designer === x.teacher) delete x.designer;
+            if (!x.designer && x.teacher) x.designer = x.teacher;
             if (!x.invDate && x.createdAt) x.invDate = String(x.createdAt).slice(0, 10);
           });
           return o;
@@ -277,7 +277,6 @@
             (inv.phone ? '<span>جوال الزبونة:</span> ' + esc(inv.phone) + ' ' : '') +
             (inv.cust ? '<span>الزبونة:</span> ' + esc(inv.cust) + ' ' : '') +
             (inv.by ? '<span>الموظف:</span> ' + esc(inv.by) + ' ' : '') +
-            (inv.teacher ? '<span>المعلم:</span> ' + esc(inv.teacher) + ' ' : '') +
             '<span>المصمم:</span> ' + esc(inv.designer || '—') +
             '<span>الخياط:</span> ' + esc(inv.tailor || '—') +
             '<span>الفني الثالث:</span> ' + esc(inv.tech3 || '—') +
