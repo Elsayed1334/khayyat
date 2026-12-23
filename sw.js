@@ -1,5 +1,5 @@
 /* خياط — offline cache (network-first for pages, stale-while-revalidate for assets) */
-var CACHE = 'khayyat-v15';
+var CACHE = 'khayyat-v17';
 var FILES = ['./', 'index.html', 'style.css', 'app.js', 'manifest.json', 'icon.svg', 'icon-192.png', 'icon-512.png', 'review-qr.svg'];
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(FILES); }).then(function () { return self.skipWaiting(); }));
