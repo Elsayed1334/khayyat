@@ -58,7 +58,11 @@
           }
           if (!o.days || typeof o.days !== 'object') o.days = {};
           if (!o.session || !o.session.uid) o.session = null;
-          o.invoices.forEach(function (x) { if (!x.pay) x.pay = 'cash'; });
+          o.invoices.forEach(function (x) {
+            if (!x.pay) x.pay = 'cash';
+            if (!x.designer && x.teacher) x.designer = x.teacher;
+            if (!x.invDate && x.createdAt) x.invDate = String(x.createdAt).slice(0, 10);
+          });
           return o;
         }
       }
@@ -273,8 +277,8 @@
             (inv.phone ? '<span>جوال الزبونة:</span> ' + esc(inv.phone) + ' ' : '') +
             (inv.cust ? '<span>الزبونة:</span> ' + esc(inv.cust) + ' ' : '') +
             (inv.by ? '<span>الموظف:</span> ' + esc(inv.by) + ' ' : '') +
+            '<span>المصمم:</span> ' + esc(inv.designer || '—') +
             '<span>الخياط:</span> ' + esc(inv.tailor || '—') +
-            '<span>المعلم:</span> ' + esc(inv.teacher || '—') +
             '<span>الفني الثالث:</span> ' + esc(inv.tech3 || '—') +
           '</div>' +
           '<div class="money-row">' +
@@ -323,7 +327,10 @@
         '<div id="listBox">' + listHTML() + '</div>' +
         appFoot() +
       '</main>' +
-      '<button class="fab" id="newInv">＋ فاتورة جديدة</button>' +
+      '<div class="fabs">' +
+        '<button class="fab" id="newInv">＋ فاتورة جديدة</button>' +
+        '<button class="fab gold" id="fabDeliv">تسليم</button>' +
+      '</div>' +
       tabbar('list');
 
     var q = document.getElementById('q');
@@ -332,6 +339,7 @@
       document.getElementById('listBox').innerHTML = listHTML();
     });
     document.getElementById('newInv').addEventListener('click', function () { openForm(null); });
+    document.getElementById('fabDeliv').addEventListener('click', function () { view.name = 'deliv'; view.id = null; render(); });
     document.getElementById('filterSeg').addEventListener('click', function (e) {
       var b = e.target.closest('button[data-filter]');
       if (!b) return;
@@ -351,7 +359,7 @@
     var nextSerial = S.counter + 1;
     var v = inv || {
       serial: nextSerial, origNo: '', invDate: todayISO(), delivDate: '',
-      tailor: S.settings.tailor || '', teacher: S.settings.teacher || '', tech3: S.settings.tech3 || '',
+      designer: S.settings.designer || '', tailor: S.settings.tailor || '', tech3: S.settings.tech3 || '',
       cust: '', total: '', deposit: ''
     };
 
@@ -364,19 +372,21 @@
             '<div class="field ro"><label>سيريال الفاتورة</label><input value="#' + esc(v.serial) + '" readonly tabindex="-1"></div>' +
             '<div class="field"><label for="f_orig">رقم الفاتورة الأصلي</label>' +
               '<input id="f_orig" inputmode="numeric" placeholder="الرقم اللي مكتوب في دفترك" value="' + esc(v.origNo) + '"></div>' +
-            dateFieldHTML('f_invDate', 'تاريخ الفاتورة', v.invDate) +
-            dateFieldHTML('f_deliv', 'تاريخ التسليم', v.delivDate) +
-            '<div class="field"><label for="f_tailor">اسم الخياط</label>' +
-              '<input id="f_tailor" placeholder="اسم الخياط" value="' + esc(v.tailor) + '"></div>' +
-            '<div class="field"><label for="f_teacher">اسم المعلم</label>' +
-              '<input id="f_teacher" placeholder="اسم المعلم" value="' + esc(v.teacher) + '"></div>' +
-            '<div class="field full"><label for="f_tech3">الفني الثالث</label>' +
-              '<input id="f_tech3" placeholder="اسم الفني الثالث" value="' + esc(v.tech3) + '"></div>' +
             '<div class="field"><label for="f_cust">اسم الزبونة <b class="req">*</b></label>' +
               '<input id="f_cust" placeholder="اسم الزبونة" value="' + esc(v.cust || '') + '"></div>' +
-            '<div class="field full"><label for="f_phone">جوال الزبونة (اختياري — بيستخدم في الإرسال واتساب)</label>' +
+            '<div class="field"><label for="f_phone">رقم الجوال (اختياري)</label>' +
               '<input id="f_phone" inputmode="tel" autocomplete="tel" placeholder="05xxxxxxxx" value="' + esc(v.phone || '') + '">' +
               '<p class="dhint" id="f_phone_h">' + (v.phone ? 'رقم صحيح: ' + esc(normPhone(v.phone)) : 'اكتب 10 أرقام تبدأ بـ 05') + '</p></div>' +
+            '<div class="field ro"><label>تاريخ الفاتورة (تلقائي — يوم إنشاء الفاتورة)</label>' +
+              '<input value="' + fmtDate(v.invDate || todayISO()) + '" readonly tabindex="-1">' +
+              '<p class="dhint">هجري: ' + hijri(v.invDate || todayISO()) + ' هـ — مش بيتغير</p></div>' +
+            dateFieldHTML('f_deliv', 'تاريخ الاستلام / التسليم', v.delivDate) +
+            '<div class="field"><label for="f_designer">اسم المصمم (اختياري)</label>' +
+              '<input id="f_designer" placeholder="اسم المصمم" value="' + esc(v.designer || '') + '"></div>' +
+            '<div class="field"><label for="f_tailor">اسم الخياط (اختياري)</label>' +
+              '<input id="f_tailor" placeholder="اسم الخياط" value="' + esc(v.tailor) + '"></div>' +
+            '<div class="field"><label for="f_tech3">اسم الفني الثالث (اختياري)</label>' +
+              '<input id="f_tech3" placeholder="اسم الفني الثالث" value="' + esc(v.tech3) + '"></div>' +
           '</div>' +
           '<div class="amounts">' +
             '<div class="field"><label for="f_total">إجمالي المبلغ (' + esc(cur()) + ')</label>' +
@@ -398,7 +408,7 @@
         '</div>' +
       '</main>';
 
-    ['f_invDate', 'f_deliv'].forEach(function (id) {
+    ['f_deliv'].forEach(function (id) {
       var inp = document.getElementById(id);
       var txtEl = document.getElementById(id + '_txt');
       var hint = document.getElementById(id + '_h');
@@ -432,10 +442,9 @@
     document.getElementById('saveBtn').addEventListener('click', function () {
       var data = {
         origNo: document.getElementById('f_orig').value.trim(),
-        invDate: document.getElementById('f_invDate').value || '',
         delivDate: document.getElementById('f_deliv').value || '',
+        designer: document.getElementById('f_designer').value.trim(),
         tailor: document.getElementById('f_tailor').value.trim(),
-        teacher: document.getElementById('f_teacher').value.trim(),
         tech3: document.getElementById('f_tech3').value.trim(),
         cust: document.getElementById('f_cust').value.trim(),
         phone: normPhone(document.getElementById('f_phone').value),
@@ -454,11 +463,7 @@
         document.getElementById('f_phone').focus();
         return;
       }
-      if (!data.invDate) {
-        toast('اختار تاريخ الفاتورة من التقويم');
-        document.getElementById('f_invDate').focus();
-        return;
-      }
+      data.invDate = isNew ? todayISO() : (inv.invDate || todayISO());
       if (!totalEl.value.trim() && !data.deposit) {
         toast('اكتب إجمالي المبلغ الأول');
         totalEl.focus();
@@ -495,15 +500,19 @@
           '<div class="sh-serial"><div class="lbl">رقم الفاتورة</div><div class="num">#' + esc(invNo(inv)) + '</div>' +
             '<div class="sn">' + snLine(inv) + '</div></div>' +
         '</div>' +
+        '<div class="sh-meta">' +
+          '<div class="sh-box"><span>اسم الزبونة</span><b>' + esc(inv.cust || '—') + '</b></div>' +
+          '<div class="sh-box"><span>رقم الجوال</span><b>' + esc(inv.phone || '—') + '</b></div>' +
+        '</div>' +
         '<div class="sh-meta" style="grid-template-columns:repeat(2,minmax(0,1fr))">' +
           '<div class="sh-box"><span>تاريخ الفاتورة</span>' + dateCell(inv.invDate) + '</div>' +
-          '<div class="sh-box"><span>' + (isDelivered(inv) ? 'تاريخ التسليم الفعلي' : 'تاريخ التسليم المتوقع') + '</span>' +
+          '<div class="sh-box"><span>' + (isDelivered(inv) ? 'تاريخ التسليم الفعلي' : 'تاريخ الاستلام / التسليم') + '</span>' +
             dateCell(isDelivered(inv) ? delivInfo(inv).date : inv.delivDate) + '</div>' +
         '</div>' +
         '<div class="sh-staff">' +
+          '<div class="sh-box"><span>اسم المصمم</span><b>' + esc(inv.designer || '—') + '</b></div>' +
           '<div class="sh-box"><span>اسم الخياط</span><b>' + esc(inv.tailor || '—') + '</b></div>' +
-          '<div class="sh-box"><span>اسم المعلم</span><b>' + esc(inv.teacher || '—') + '</b></div>' +
-          '<div class="sh-box"><span>الفني الثالث</span><b>' + esc(inv.tech3 || '—') + '</b></div>' +
+          '<div class="sh-box"><span>اسم الفني الثالث</span><b>' + esc(inv.tech3 || '—') + '</b></div>' +
         '</div>' +
         '<table class="sh-amt">' +
           '<tr><th>إجمالي المبلغ</th><td>' + money(inv.total) + ' ' + esc(c) + '</td></tr>' +
@@ -540,12 +549,14 @@
         '<hr class="th-hr">' +
         '<div class="th-serial"><div class="lbl">رقم الفاتورة</div><div class="num">#' + esc(invNo(inv)) + '</div>' +
           '<div class="sn">' + snLine(inv) + '</div></div>' +
+        line('اسم الزبونة', inv.cust) +
+        (inv.phone ? line('رقم الجوال', inv.phone) : '') +
         dateLine('تاريخ الفاتورة', inv.invDate) +
-        dateLine(isDelivered(inv) ? 'تاريخ التسليم الفعلي' : 'تاريخ التسليم المتوقع', isDelivered(inv) ? delivInfo(inv).date : inv.delivDate) +
+        dateLine(isDelivered(inv) ? 'تاريخ التسليم الفعلي' : 'تاريخ الاستلام / التسليم', isDelivered(inv) ? delivInfo(inv).date : inv.delivDate) +
         '<hr class="th-hr">' +
-        line('الخياط', inv.tailor) +
-        line('المعلم', inv.teacher) +
-        line('الفني الثالث', inv.tech3) +
+        line('اسم المصمم', inv.designer) +
+        line('اسم الخياط', inv.tailor) +
+        line('اسم الفني الثالث', inv.tech3) +
         '<hr class="th-hr">' +
         '<div class="th-amt">' +
           '<div class="th-line total"><span>الإجمالي</span><b>' + money(inv.total) + ' ' + esc(c) + '</b></div>' +
@@ -858,8 +869,8 @@
             '<input id="s_cur" placeholder="ر.س" value="' + esc(st.currency) + '"></div>' +
         '</div></div>' +
         '<div class="sect"><h3>أسماء افتراضية</h3><div class="body">' +
+          '<div class="field"><label for="s_designer">اسم المصمم</label><input id="s_designer" value="' + esc(st.designer || '') + '"></div>' +
           '<div class="field"><label for="s_tailor">اسم الخياط</label><input id="s_tailor" value="' + esc(st.tailor) + '"></div>' +
-          '<div class="field"><label for="s_teacher">اسم المعلم</label><input id="s_teacher" value="' + esc(st.teacher) + '"></div>' +
           '<div class="field"><label for="s_tech3">الفني الثالث</label><input id="s_tech3" value="' + esc(st.tech3) + '"></div>' +
           '<p class="note">بتتحط لوحدها في كل فاتورة جديدة، وتقدر تغيّرها في الفاتورة نفسها.</p>' +
         '</div></div>' +
@@ -901,8 +912,8 @@
     document.getElementById('saveSet').addEventListener('click', function () {
       st.shop = document.getElementById('s_shop').value.trim();
       st.currency = document.getElementById('s_cur').value.trim() || 'ر.س';
+      st.designer = document.getElementById('s_designer').value.trim();
       st.tailor = document.getElementById('s_tailor').value.trim();
-      st.teacher = document.getElementById('s_teacher').value.trim();
       st.tech3 = document.getElementById('s_tech3').value.trim();
       st.complaints = document.getElementById('s_comp').value.trim() || '0596636606';
       st.reviewUrl = document.getElementById('s_rev').value.trim() || 'https://share.google/6ANcbavH3m0291kUw';
@@ -1605,9 +1616,12 @@
       '<hr class="th-hr">' +
       '<div class="th-serial"><div class="lbl">رقم الفاتورة</div><div class="num">#' + esc(invNo(inv)) + '</div>' +
         '<div class="sn">' + snLine(inv) + '</div></div>' +
-      line('الزبونة', esc(inv.cust || '—')) +
-      (inv.phone ? line('الجوال', esc(inv.phone)) : '') +
+      line('اسم الزبونة', esc(inv.cust || '—')) +
+      (inv.phone ? line('رقم الجوال', esc(inv.phone)) : '') +
       '<div class="th-line"><span>تاريخ التسليم الفعلي</span>' + dateHtml + '</div>' +
+      line('اسم المصمم', esc(inv.designer || '—')) +
+      line('اسم الخياط', esc(inv.tailor || '—')) +
+      line('اسم الفني الثالث', esc(inv.tech3 || '—')) +
       (d.to ? line('المستلم', esc(d.to)) : '') +
       '<hr class="th-hr">' +
       '<div class="th-amt">' +
@@ -1628,13 +1642,19 @@
         '<div class="sh-serial"><div class="lbl">رقم الفاتورة</div><div class="num">#' + esc(invNo(inv)) + '</div>' +
           '<div class="sn">' + snLine(inv) + '</div></div>' +
       '</div>' +
-      '<div class="sh-meta" style="grid-template-columns:repeat(2,minmax(0,1fr))">' +
+      '<div class="sh-meta">' +
         '<div class="sh-box"><span>اسم الزبونة</span><b>' + esc(inv.cust || '—') + '</b></div>' +
-        '<div class="sh-box"><span>الجوال</span><b>' + esc(inv.phone || '—') + '</b></div>' +
+        '<div class="sh-box"><span>رقم الجوال</span><b>' + esc(inv.phone || '—') + '</b></div>' +
       '</div>' +
-      '<div class="sh-meta" style="grid-template-columns:repeat(2,minmax(0,1fr))">' +
+      '<div class="sh-meta" style="grid-template-columns:repeat(3,minmax(0,1fr))">' +
+        '<div class="sh-box"><span>تاريخ الفاتورة</span>' + dateCell(inv.invDate) + '</div>' +
         '<div class="sh-box"><span>تاريخ التسليم الفعلي</span>' + dateCell(d.date) + '</div>' +
         '<div class="sh-box"><span>المستلم</span><b>' + esc(d.to || '—') + '</b></div>' +
+      '</div>' +
+      '<div class="sh-staff">' +
+        '<div class="sh-box"><span>اسم المصمم</span><b>' + esc(inv.designer || '—') + '</b></div>' +
+        '<div class="sh-box"><span>اسم الخياط</span><b>' + esc(inv.tailor || '—') + '</b></div>' +
+        '<div class="sh-box"><span>اسم الفني الثالث</span><b>' + esc(inv.tech3 || '—') + '</b></div>' +
       '</div>' +
       '<table class="sh-amt">' +
         '<tr><th>إجمالي الفاتورة</th><td>' + money(inv.total) + ' ' + esc(c) + '</td></tr>' +

@@ -321,7 +321,10 @@ textarea{width:100%;font:inherit;font-size:15px;padding:10px 12px;border:1px sol
 .tabbar button.on{color:var(--brand)}
 .tabbar button.on .ti{transform:translateY(-1px)}
 body{padding-bottom:calc(66px + env(safe-area-inset-bottom))}
-.fab{bottom:calc(78px + env(safe-area-inset-bottom))}
+.fabs{position:fixed;left:0;right:0;bottom:calc(72px + env(safe-area-inset-bottom));z-index:25;
+  display:flex;justify-content:center;gap:10px;padding:0 14px;pointer-events:none}
+.fabs .fab{position:static;bottom:auto;left:auto;right:auto;pointer-events:auto}
+.fab.gold{background:linear-gradient(180deg,#d8b05c,#c39a45);color:#2a1f06;border:1px solid #c39a45}
 
 /* ---------- day ---------- */
 .dayhead{display:flex;align-items:center;gap:8px;margin-bottom:12px}
