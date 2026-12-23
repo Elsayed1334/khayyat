@@ -321,10 +321,13 @@ textarea{width:100%;font:inherit;font-size:15px;padding:10px 12px;border:1px sol
 .tabbar button.on{color:var(--brand)}
 .tabbar button.on .ti{transform:translateY(-1px)}
 body{padding-bottom:calc(66px + env(safe-area-inset-bottom))}
-.fabs{position:fixed;left:0;right:0;bottom:calc(72px + env(safe-area-inset-bottom));z-index:25;
-  display:flex;justify-content:center;gap:10px;padding:0 14px;pointer-events:none}
-.fabs .fab{position:static;bottom:auto;left:auto;right:auto;pointer-events:auto}
+.fabs{position:fixed;left:0;right:0;bottom:calc(70px + env(safe-area-inset-bottom));z-index:25;
+  display:flex;justify-content:flex-end;gap:8px;padding:0 16px;pointer-events:none}
+.fabs .fab{position:static;bottom:auto;left:auto;right:auto;pointer-events:auto;
+  padding:9px 14px;font-size:13.5px;border-radius:13px;box-shadow:0 4px 14px rgba(20,32,31,.18)}
 .fab.gold{background:linear-gradient(180deg,#d8b05c,#c39a45);color:#2a1f06;border:1px solid #c39a45}
+.list.pad-fabs{padding-bottom:104px}
+.empty.pad-fabs{padding-bottom:104px}
 
 /* ---------- day ---------- */
 .dayhead{display:flex;align-items:center;gap:8px;margin-bottom:12px}
