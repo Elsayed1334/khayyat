@@ -28,6 +28,9 @@
       v: 1, counter: 0, invoices: [],
       settings: {
         shop: '', tailor: '', teacher: '', tech3: '', currency: 'ر.س',
+        complaints: '0596636606',
+        reviewUrl: 'https://share.google/6ANcbavH3m0291kUw',
+        qr: true,
         a4rPos: 'top',
         calib: {
           a4: { x: 0, y: 0, k: 1, grid: false },
@@ -176,6 +179,33 @@
     return m;
   }
   function remaining(inv) { return num(inv.total) - num(inv.deposit); }
+  function normPhone(v) {
+    var s = String(v || '').replace(/[^0-9]/g, '');
+    if (s.indexOf('00966') === 0) s = s.slice(5);
+    else if (s.indexOf('966') === 0) s = s.slice(3);
+    if (s.length === 9 && s.charAt(0) === '5') s = '0' + s;
+    return s;
+  }
+  function phoneOK(v) { return /^05[0-9]{8}$/.test(normPhone(v)); }
+  function waPhone(v) {
+    var s = normPhone(v);
+    return '966' + s.slice(1);
+  }
+  function complaints() { return S.settings.complaints || '0596636606'; }
+  function reviewUrl() { return S.settings.reviewUrl || 'https://share.google/6ANcbavH3m0291kUw'; }
+  function buildMsg(inv) {
+    var lines = [];
+    lines.push(shopName() + ' — برنامج فاتورة');
+    lines.push('فاتورة رقم ' + (inv.origNo || '—') + ' — سيريال #' + inv.serial);
+    lines.push('التاريخ: ' + hijri(inv.invDate) + ' هـ (' + fmtDate(inv.invDate) + ' م)');
+    if (inv.delivDate) lines.push('التسليم: ' + hijri(inv.delivDate) + ' هـ (' + fmtDate(inv.delivDate) + ' م)');
+    lines.push('الإجمالي: ' + money(inv.total) + ' ' + cur());
+    lines.push('العربون: ' + money(inv.deposit) + ' ' + cur());
+    lines.push('المتبقي: ' + money(remaining(inv)) + ' ' + cur());
+    lines.push('قيّمنا على جوجل: ' + reviewUrl());
+    lines.push('للشكاوى وخدمة العملاء: ' + complaints());
+    return lines.join('\n');
+  }
 
   /* ---------------- top bar ---------------- */
   function topbar(right) {
@@ -183,7 +213,7 @@
       '<div class="topbar">' +
         '<div class="brand">' +
           '<div class="mark">' + needleSVG() + '</div>' +
-          '<div><h1>خياط</h1><p>برنامج فواتير الخياطة</p></div>' +
+          '<div><h1>برنامج فاتورة</h1><p>فواتير الخياطة</p></div>' +
         '</div>' +
         '<div class="sp"></div>' +
         (right || '<button class="icon-btn" id="goSettings" title="الإعدادات" aria-label="الإعدادات">⚙</button>') +
@@ -205,6 +235,7 @@
         String(x.tailor || '').toLowerCase().indexOf(q) > -1 ||
         String(x.teacher || '').toLowerCase().indexOf(q) > -1 ||
         String(x.tech3 || '').toLowerCase().indexOf(q) > -1 ||
+        String(x.phone || '').indexOf(q) > -1 ||
         String(x.invDate || '').indexOf(q) > -1;
     });
   }
@@ -225,6 +256,7 @@
         '</div>' +
         '<div class="card-body">' +
           '<div class="names">' +
+            (inv.phone ? '<span>جوال الزبونة:</span> ' + esc(inv.phone) + ' ' : '') +
             '<span>الخياط:</span> ' + esc(inv.tailor || '—') +
             '<span>المعلم:</span> ' + esc(inv.teacher || '—') +
             '<span>الفني الثالث:</span> ' + esc(inv.tech3 || '—') +
@@ -237,6 +269,7 @@
         '</div>' +
         '<div class="card-actions">' +
           '<button class="btn primary sm" data-act="print" data-id="' + inv.id + '">طباعة</button>' +
+          '<button class="btn ghost sm" data-act="send" data-id="' + inv.id + '">إرسال للزبونة</button>' +
           '<button class="btn ghost sm" data-act="edit" data-id="' + inv.id + '">تعديل</button>' +
           '<button class="btn danger sm" data-act="del" data-id="' + inv.id + '">حذف</button>' +
         '</div>' +
@@ -260,8 +293,9 @@
           '<div class="stat"><span>إجمالي المتبقي</span><b>' + money(dueTotal()) + ' <small>' + esc(cur()) + '</small></b></div>' +
         '</div>' +
         '<div class="search"><span class="ico">🔍</span>' +
-          '<input id="q" type="search" inputmode="search" placeholder="ابحث بالسيريال أو الرقم الأصلي أو الاسم" value="' + esc(view.q) + '"></div>' +
+          '<input id="q" type="search" inputmode="search" placeholder="ابحث بالسيريال أو الرقم الأصلي أو الاسم أو الجوال" value="' + esc(view.q) + '"></div>' +
         '<div id="listBox">' + listHTML() + '</div>' +
+        appFoot() +
       '</main>' +
       '<button class="fab" id="newInv">＋ فاتورة جديدة</button>';
 
@@ -305,6 +339,9 @@
               '<input id="f_teacher" placeholder="اسم المعلم" value="' + esc(v.teacher) + '"></div>' +
             '<div class="field full"><label for="f_tech3">الفني الثالث</label>' +
               '<input id="f_tech3" placeholder="اسم الفني الثالث" value="' + esc(v.tech3) + '"></div>' +
+            '<div class="field full"><label for="f_phone">جوال الزبونة (اختياري — بيستخدم في الإرسال واتساب)</label>' +
+              '<input id="f_phone" inputmode="tel" autocomplete="tel" placeholder="05xxxxxxxx" value="' + esc(v.phone || '') + '">' +
+              '<p class="dhint" id="f_phone_h">' + (v.phone ? 'رقم صحيح: ' + esc(normPhone(v.phone)) : 'اكتب 10 أرقام تبدأ بـ 05') + '</p></div>' +
           '</div>' +
           '<div class="amounts">' +
             '<div class="field"><label for="f_total">إجمالي المبلغ (' + esc(cur()) + ')</label>' +
@@ -324,6 +361,11 @@
       var txt = document.getElementById(id);
       var nat = document.getElementById(id + '_native');
       var hint = document.getElementById(id + '_h');
+      var phEl = document.getElementById('f_phone'), phHint = document.getElementById('f_phone_h');
+      if (phEl && phHint) phEl.addEventListener('input', function () {
+        var n = normPhone(phEl.value);
+        phHint.textContent = !n ? 'اكتب 10 أرقام تبدأ بـ 05' : (phoneOK(n) ? 'رقم صحيح: ' + n : 'لسه ناقص أو مش صحيح (' + n.length + ' رقم)');
+      });
       function updHint(iso) {
         if (hint) hint.textContent = iso ? 'هجري: ' + hijri(iso) + ' هـ' : 'هجري: —';
       }
@@ -363,9 +405,16 @@
         tailor: document.getElementById('f_tailor').value.trim(),
         teacher: document.getElementById('f_teacher').value.trim(),
         tech3: document.getElementById('f_tech3').value.trim(),
+        phone: normPhone(document.getElementById('f_phone').value),
         total: num(totalEl.value),
         deposit: num(depEl.value)
       };
+      var rawPhone = document.getElementById('f_phone').value.trim();
+      if (rawPhone && !phoneOK(rawPhone)) {
+        toast('جوال الزبونة لازم 10 أرقام تبدأ بـ 05');
+        document.getElementById('f_phone').focus();
+        return;
+      }
       if (!data.invDate) {
         toast('تاريخ الفاتورة: اكتب يوم/شهر/سنة');
         document.getElementById('f_invDate').focus();
@@ -421,12 +470,16 @@
           '<tr><th>مبلغ العربون</th><td>' + money(inv.deposit) + ' ' + esc(c) + '</td></tr>' +
           '<tr class="due"><th>المبلغ المتبقي</th><td>' + money(remaining(inv)) + ' ' + esc(c) + '</td></tr>' +
         '</table>' +
-        '<div class="sh-foot"><span>' + esc(shopName()) + '</span><span>طُبعت في ' + fmtStamp() + '</span></div>' +
+        '<div class="sh-foot"><span>' + esc(shopName()) + '</span>' +
+          '<span>للشكاوى وخدمة العملاء: ' + esc(complaints()) + '</span>' +
+          '<span>طُبعت في ' + fmtStamp() + '</span>' +
+          (S.settings.qr ? '<img class="sh-qr" src="review-qr.svg" alt="QR">' : '') + '</div>' +
       '</div>';
   }
   function a4ReceiptSheet(inv) {
     var t = thermalSheet(inv).replace(/^\s*<div class="sheet thermal">/, '<div class="sheet thermal a4r-col">');
-    return '<div class="a4r-wrap">' + t + '</div>';
+    return '<div class="a4r-wrap">' + t + '</div>' +
+      (S.settings.qr ? '<div class="a4r-qr"><img src="review-qr.svg" alt="QR"></div>' : '');
   }
   function thermalSheet(inv) {
     var c = cur();
@@ -458,6 +511,7 @@
           '<div class="th-line due"><span>المتبقي</span><b>' + money(remaining(inv)) + ' ' + esc(c) + '</b></div>' +
         '</div>' +
         '<div class="th-thanks">شكراً لتعاملكم</div>' +
+        '<div class="th-comp">للشكاوى وخدمة العملاء: ' + esc(complaints()) + '</div>' +
       '</div>';
   }
   var PAGE_DIMS = { a4: [210, 297], a5: [148, 210], a4r: [210, 297], thermal: [80, 140] };
@@ -571,7 +625,7 @@
     pageStyle.textContent = '@page{size:' + pageSizeFor(view.size) + ';margin:0}';
     printRoot.innerHTML = sheetFor(inv, view.size);
     fitBoxes(printRoot);
-    setTimeout(function () { window.print(); }, 60);
+    setTimeout(function () { window.print(); }, 150);
   }
   window.addEventListener('afterprint', function () { printRoot.innerHTML = ''; });
   window.addEventListener('resize', fitSheet);
@@ -685,11 +739,66 @@
       pageStyle.textContent = '@page{size:' + pageSizeFor(view.size) + ';margin:0}';
       printRoot.innerHTML = sheetFor(sampleInvoice(), view.size);
       fitBoxes(printRoot);
-      setTimeout(function () { window.print(); }, 60);
+      setTimeout(function () { window.print(); }, 150);
     });
   }
 
   /* ---------------- settings ---------------- */
+  function renderSend() {
+    var inv = getInv(view.id);
+    if (!inv) { backToList(); return; }
+    var phone = inv.phone || '';
+    app.innerHTML = topbar('<button class="icon-btn" id="back" aria-label="رجوع">✕</button>') +
+      '<main class="wrap narrow">' +
+        '<div class="card form">' +
+          '<div class="hd"><h2>إرسال فاتورة #' + esc(inv.serial) + ' للزبونة</h2>' +
+            '<p>راجع النص وعدّله لو عايز، وبعدها افتح واتساب.</p></div>' +
+          '<div class="form-grid">' +
+          '<div class="field full"><label for="s_phone">جوال الزبونة</label>' +
+            '<input id="s_phone" inputmode="tel" placeholder="05xxxxxxxx" value="' + esc(phone) + '">' +
+            '<p class="dhint" id="s_phone_h">' + (phoneOK(phone) ? 'رقم صحيح' : 'اكتب 10 أرقام تبدأ بـ 05') + '</p></div>' +
+          '<div class="field full"><label for="s_text">نص الرسالة</label>' +
+            '<textarea id="s_text" rows="9">' + esc(buildMsg(inv)) + '</textarea></div>' +
+          '</div>' +
+          '<div class="row-btns" style="margin-top:6px">' +
+            '<button class="btn primary" id="waBtn">افتح واتساب</button>' +
+            '<button class="btn ghost" id="smsBtn">رسالة SMS</button>' +
+            '<button class="btn ghost" id="cpBtn">نسخ النص</button>' +
+          '</div>' +
+          '<p class="note">واتساب بيفتح على رقم الزبونة برسالة جاهزة. لو الجهاز مفيهوش واتساب، استخدم «رسالة SMS».</p>' +
+        '</div>' +
+      '</main>';
+
+    document.getElementById('back').addEventListener('click', backToList);
+    var ph = document.getElementById('s_phone'), hint = document.getElementById('s_phone_h'), tx = document.getElementById('s_text');
+    ph.addEventListener('input', function () {
+      var n = normPhone(ph.value);
+      hint.textContent = phoneOK(n) ? 'رقم صحيح' : 'اكتب 10 أرقام تبدأ بـ 05';
+      if (phoneOK(n)) { inv.phone = n; persist(); }
+    });
+    document.getElementById('waBtn').addEventListener('click', function () {
+      var n = normPhone(ph.value);
+      if (!phoneOK(n)) { toast('اكتب جوال صحيح للزبونة الأول'); ph.focus(); return; }
+      inv.phone = n; persist();
+      window.open('https://wa.me/' + waPhone(n) + '?text=' + encodeURIComponent(tx.value), '_blank', 'noopener');
+    });
+    document.getElementById('smsBtn').addEventListener('click', function () {
+      var n = normPhone(ph.value);
+      if (!phoneOK(n)) { toast('اكتب جوال صحيح للزبونة الأول'); ph.focus(); return; }
+      inv.phone = n; persist();
+      location.href = 'sms:' + n + '?&body=' + encodeURIComponent(tx.value);
+    });
+    document.getElementById('cpBtn').addEventListener('click', function () {
+      tx.select();
+      try { document.execCommand('copy'); toast('تم نسخ النص'); } catch (e) { toast('مش قادر أنسخ — حدد النص وانسخه'); }
+    });
+  }
+  function appFoot() {
+    return '<div class="app-foot">' +
+      '<a href="' + esc(reviewUrl()) + '" target="_blank" rel="noopener">قيّمنا على جوجل ★</a>' +
+      '<span>للشكاوى وخدمة العملاء: ' + esc(complaints()) + '</span>' +
+    '</div>';
+  }
   function renderSettings() {
     var st = S.settings;
     app.innerHTML = topbar('<button class="icon-btn" id="back" aria-label="رجوع">✕</button>') +
@@ -711,6 +820,14 @@
             '<input id="s_next" type="number" min="1" step="1" value="' + (S.counter + 1) + '"></div>' +
           '<p class="note">بيزيد لوحده مع كل فاتورة ومش بيتكرر. غيّره بس لو بدأت من رقم قديم في دفترك — مش هيقبل رقم أقل من آخر سيريال مستخدم (' + maxSerial() + ').</p>' +
         '</div></div>' +
+        '<div class="sect"><h3>التواصل والتقييم</h3><div class="body">' +
+          '<div class="field"><label for="s_comp">رقم الشكاوى وخدمة العملاء</label>' +
+            '<input id="s_comp" inputmode="tel" value="' + esc(st.complaints || '0596636606') + '"></div>' +
+          '<div class="field"><label for="s_rev">لينك تقييم جوجل</label>' +
+            '<input id="s_rev" dir="ltr" value="' + esc(reviewUrl()) + '"></div>' +
+          '<label class="chk"><input type="checkbox" id="s_qr"' + (st.qr ? ' checked' : '') + '> طبع QR للتقييم على الفاتورة (A4 و«حراري على A4»)</label>' +
+          '<p class="note">الرقم واللينك بيظهروا في أسفل الفاتورة المطبوعة وفي فوتر البرنامج.</p>' +
+        '</div></div>' +
         '<div class="sect"><h3>تثبيت البرنامج</h3><div class="body">' +
           '<p class="note" style="margin-top:0">البرنامج بيشتغل أوفلاين بعد أول فتح، وبيتثبت كتطبيق على الكمبيوتر أو الموبايل من غير متجر.</p>' +
           '<button class="btn ghost" id="installBtn">تثبيت على الجهاز</button>' +
@@ -729,6 +846,7 @@
           '<p class="note">البيانات محفوظة على الجهاز ده بس. صدّر نسخة لو هتفتح البرنامج من جهاز تاني أو عايز تأمّنها.</p>' +
         '</div></div>' +
         '<div class="form-actions"><button class="btn primary block" id="saveSet">حفظ الإعدادات</button></div>' +
+        appFoot() +
       '</main>';
 
     document.getElementById('back').addEventListener('click', backToList);
@@ -738,6 +856,9 @@
       st.tailor = document.getElementById('s_tailor').value.trim();
       st.teacher = document.getElementById('s_teacher').value.trim();
       st.tech3 = document.getElementById('s_tech3').value.trim();
+      st.complaints = document.getElementById('s_comp').value.trim() || '0596636606';
+      st.reviewUrl = document.getElementById('s_rev').value.trim() || 'https://share.google/6ANcbavH3m0291kUw';
+      st.qr = document.getElementById('s_qr').checked;
       var next = parseInt(document.getElementById('s_next').value, 10);
       if (isFinite(next) && next > 0) {
         if (next - 1 < maxSerial()) {
@@ -805,6 +926,7 @@
     var act = b.getAttribute('data-act');
     if (act === 'print') { view.name = 'preview'; view.id = id; view.size = 'a4'; render(); }
     else if (act === 'edit') { openForm(id); }
+    else if (act === 'send') { view.name = 'send'; view.id = id; render(); }
     else if (act === 'del') {
       var inv = getInv(id);
       if (!inv) return;
@@ -821,6 +943,7 @@
     else if (view.name === 'preview') renderPreview();
     else if (view.name === 'settings') renderSettings();
     else if (view.name === 'calib') renderCalib();
+    else if (view.name === 'send') renderSend();
     else renderList();
     window.scrollTo(0, 0);
   }

@@ -110,6 +110,7 @@ a{color:var(--brand2)}
 
 /* ---------- forms ---------- */
 .card.form{padding:0}
+
 .card.form .hd{padding:14px 16px;border-bottom:1px solid var(--line);background:linear-gradient(180deg,#fbf9f3,#fff)}
 .card.form .hd h2{margin:0;font-size:16px}
 .card.form .hd p{margin:2px 0 0;font-size:12.5px;color:var(--ink2)}
@@ -202,7 +203,15 @@ a{color:var(--brand2)}
 .sh-box .hs{font-style:normal;font-size:.72em;font-weight:600}
 .th-line b .dg{display:block;font-size:.8em;font-weight:600;margin-top:.4mm}
 .th-line b .hs{font-style:normal;font-size:.75em;font-weight:600}
-.dhint{margin:.35rem 0 0;font-size:.78rem;color:#6b6b6b}
+.dhint{margin:.4rem 0 .1rem;font-size:.78rem;line-height:1.45;color:#6b6b6b}
+.sh-qr{width:18mm;height:18mm;flex:0 0 auto}
+.a4r-qr{position:absolute;bottom:22mm;left:50%;margin-left:-13mm;width:26mm;height:26mm}
+.a4r-qr img,.sh-qr{display:block}
+.a4r-qr img{width:100%;height:100%}
+.th-comp{text-align:center;font-size:calc(2.7mm * var(--k,1));margin-top:1.2mm;border-top:.3mm dashed #000;padding-top:1mm}
+.app-foot{margin:20px 0 96px;display:flex;flex-direction:column;gap:6px;align-items:center;text-align:center;font-size:12.5px;color:#5b5b5b}
+.app-foot a{color:#0f3d3e;font-weight:700;text-decoration:none}
+textarea{width:100%;font:inherit;font-size:15px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:#fff;resize:vertical;line-height:1.7;box-sizing:border-box}
 .card .dates .dg2{display:block;font-size:.86em;opacity:.78;margin-top:1px}
 
 .sh-staff{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3mm;margin-top:3mm}
