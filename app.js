@@ -7,6 +7,7 @@
     a4: { name: 'A4', page: 'A4 portrait' },
     a5: { name: 'A5', page: 'A5 portrait' },
     a4r: { name: 'حراري على A4', page: 'A4 portrait' },
+    w10: { name: '٢٠×١٠ سم', page: '200mm 100mm' },
     thermal: { name: 'حراري 80مم', page: '80mm 140mm' }
   };
 
@@ -41,6 +42,7 @@
           a4: { x: 0, y: 0, k: 1, grid: false },
           a5: { x: 0, y: 0, k: 1, grid: false },
           a4r: { x: 0, y: 0, k: 1, grid: false },
+          w10: { x: 0, y: 0, k: 1, grid: false },
           thermal: { x: 0, y: 0, k: 1, grid: false }
         }
       }
@@ -193,7 +195,51 @@
   }
   function remaining(inv) {
     var paid = num(inv.deposit) + (inv.deliv ? num(inv.deliv.paid) : 0);
-    return num(inv.total) - paid;
+    return num(inv.total) - num(inv.discount) - paid;
+  }
+  function itemsTotal(items) {
+    var t = 0;
+    (items || []).forEach(function (it) { t += num(it.price) * num(it.qty); });
+    return t;
+  }
+  /* المبلغ كتابة */
+  var AR_ONES = ['', 'واحد', 'اثنان', 'ثلاثة', 'أربعة', 'خمسة', 'ستة', 'سبعة', 'ثمانية', 'تسعة',
+    'عشرة', 'أحد عشر', 'اثنا عشر', 'ثلاثة عشر', 'أربعة عشر', 'خمسة عشر', 'ستة عشر', 'سبعة عشر', 'ثمانية عشر', 'تسعة عشر'];
+  var AR_TENS = ['', '', 'عشرون', 'ثلاثون', 'أربعون', 'خمسون', 'ستون', 'سبعون', 'ثمانون', 'تسعون'];
+  var AR_HUND = ['', 'مائة', 'مائتان', 'ثلاثمائة', 'أربعمائة', 'خمسمائة', 'ستمائة', 'سبعمائة', 'ثمانمائة', 'تسعمائة'];
+  function arHundreds(n) {
+    var parts = [];
+    var h = Math.floor(n / 100), r = n % 100;
+    if (h) parts.push(AR_HUND[h]);
+    if (r) {
+      if (r < 20) parts.push(AR_ONES[r]);
+      else {
+        var t = Math.floor(r / 10), o = r % 10;
+        if (o) parts.push(AR_ONES[o] + ' و' + AR_TENS[t]);
+        else parts.push(AR_TENS[t]);
+      }
+    }
+    return parts.join(' و');
+  }
+  function arThousands(n) {
+    if (n < 1000) return arHundreds(n);
+    var th = Math.floor(n / 1000), rest = n % 1000;
+    var head;
+    if (th === 1) head = 'ألف';
+    else if (th === 2) head = 'ألفان';
+    else if (th <= 10) head = arHundreds(th) + ' آلاف';
+    else head = arHundreds(th) + ' ألف';
+    return rest ? head + ' و' + arHundreds(rest) : head;
+  }
+  function amtWords(v, unit) {
+    var n = Math.round(num(v) * 100) / 100;
+    var whole = Math.floor(n);
+    var frac = Math.round((n - whole) * 100);
+    var cur = unit || (S.settings.currency || 'ريال');
+    var out = whole ? (arThousands(whole) + ' ' + cur) : '';
+    if (frac) out += (out ? ' و' : '') + arHundreds(frac) + ' هللة';
+    if (!out) out = 'صفر ' + cur;
+    return out;
   }
   function normPhone(v) {
     var s = String(v || '').replace(/[^0-9]/g, '');
@@ -396,12 +442,19 @@
               '<input id="f_total" type="number" inputmode="decimal" step="0.01" min="0" placeholder="0.00" value="' + (v.total === '' ? '' : num(v.total)) + '"></div>' +
             '<div class="field"><label for="f_deposit">العربون (' + esc(cur()) + ')</label>' +
               '<input id="f_deposit" type="number" inputmode="decimal" step="0.01" min="0" placeholder="0.00" value="' + (v.deposit === '' ? '' : num(v.deposit)) + '"></div>' +
+            '<div class="field"><label for="f_discount">الخصم (' + esc(cur()) + ')</label>' +
+              '<input id="f_discount" type="number" inputmode="decimal" step="0.01" min="0" placeholder="0.00" value="' + (v.discount ? num(v.discount) : '') + '"></div>' +
             '<div class="field full"><label for="f_pay">طريقة الدفع (بتتجمع في اليومية)</label>' +
               '<select id="f_pay">' +
                 '<option value="cash"' + ((v.pay || 'cash') === 'cash' ? ' selected' : '') + '>كاش</option>' +
                 '<option value="net"' + (v.pay === 'net' ? ' selected' : '') + '>شبكة (مدى/بطاقة)</option>' +
                 '<option value="transfer"' + (v.pay === 'transfer' ? ' selected' : '') + '>تحويل</option>' +
               '</select></div>' +
+          '</div>' +
+          '<div class="items-edit">' +
+            '<div class="ie-head"><b>الأصناف</b><span>لو ضفت أصناف، الإجمالي بيتحسب منها تلقائي</span></div>' +
+            '<div id="itemsBox"></div>' +
+            '<button type="button" class="btn ghost sm" id="addItem">＋ إضافة صنف</button>' +
           '</div>' +
           '<div class="remaining-box"><span>المبلغ المتبقي</span><b id="remLive">' + money(0) + ' ' + esc(cur()) + '</b></div>' +
           '<div class="form-actions">' +
@@ -433,11 +486,53 @@
 
     var totalEl = document.getElementById('f_total');
     var depEl = document.getElementById('f_deposit');
+    var discEl = document.getElementById('f_discount');
+    var itemsBox = document.getElementById('itemsBox');
+    function itemRow(it) {
+      it = it || { name: '', price: '', qty: 1 };
+      var row = document.createElement('div');
+      row.className = 'item-row';
+      row.innerHTML = '<input class="it-name" placeholder="الصنف" value="' + esc(it.name || '') + '">' +
+        '<input class="it-price" type="number" inputmode="decimal" step="0.01" min="0" placeholder="السعر" value="' + (it.price === '' ? '' : num(it.price)) + '">' +
+        '<input class="it-qty" type="number" inputmode="numeric" step="1" min="1" placeholder="الكمية" value="' + (it.qty === '' ? 1 : num(it.qty)) + '">' +
+        '<button type="button" class="btn danger sm it-del">×</button>';
+      row.querySelector('.it-del').addEventListener('click', function () { row.remove(); live(); });
+      ['input'].forEach(function (ev) {
+        row.querySelectorAll('input').forEach(function (inp) { inp.addEventListener(ev, live); });
+      });
+      return row;
+    }
+    (v.items || []).forEach(function (it) { itemsBox.appendChild(itemRow(it)); });
+    document.getElementById('addItem').addEventListener('click', function () {
+      itemsBox.appendChild(itemRow(null));
+      var rows = itemsBox.querySelectorAll('.item-row');
+      var last = rows[rows.length - 1];
+      if (last) last.querySelector('.it-name').focus();
+    });
+    function readItems() {
+      var out = [];
+      itemsBox.querySelectorAll('.item-row').forEach(function (r) {
+        var nm = r.querySelector('.it-name').value.trim();
+        var pr = num(r.querySelector('.it-price').value);
+        var qt = num(r.querySelector('.it-qty').value) || 1;
+        if (nm || pr) out.push({ name: nm, price: pr, qty: qt });
+      });
+      return out;
+    }
     function live() {
-      document.getElementById('remLive').textContent = money(num(totalEl.value) - num(depEl.value)) + ' ' + cur();
+      var items = readItems();
+      if (items.length) {
+        totalEl.value = itemsTotal(items).toFixed(2);
+        totalEl.readOnly = true;
+      } else {
+        totalEl.readOnly = false;
+      }
+      var left = num(totalEl.value) - num(discEl ? discEl.value : 0) - num(depEl.value);
+      document.getElementById('remLive').textContent = money(left) + ' ' + cur();
     }
     totalEl.addEventListener('input', live);
     depEl.addEventListener('input', live);
+    if (discEl) discEl.addEventListener('input', live);
     live();
 
     document.getElementById('back').addEventListener('click', backToList);
@@ -452,6 +547,8 @@
         cust: document.getElementById('f_cust').value.trim(),
         phone: normPhone(document.getElementById('f_phone').value),
         pay: document.getElementById('f_pay').value || 'cash',
+        items: readItems(),
+        discount: num(discEl ? discEl.value : 0),
         total: num(totalEl.value),
         deposit: num(depEl.value)
       };
@@ -517,11 +614,19 @@
           '<div class="sh-box"><span>اسم الخياط</span><b>' + esc(inv.tailor || '—') + '</b></div>' +
           '<div class="sh-box"><span>اسم الفني الثالث</span><b>' + esc(inv.tech3 || '—') + '</b></div>' +
         '</div>' +
+        ((inv.items && inv.items.length) ? '<table class="sh-items"><thead><tr><th>م</th><th>الصنف</th><th>سعر الوحدة</th><th>الكمية</th><th>الإجمالي</th></tr></thead><tbody>' +
+          inv.items.map(function (it, i) {
+            return '<tr><td>' + (i + 1) + '</td><td class="nm">' + esc(it.name || '') + '</td><td>' + money(it.price) +
+              '</td><td>' + num(it.qty) + '</td><td>' + money(num(it.price) * num(it.qty)) + '</td></tr>';
+          }).join('') + '</tbody></table>' : '') +
         '<table class="sh-amt">' +
           '<tr><th>إجمالي المبلغ</th><td>' + money(inv.total) + ' ' + esc(c) + '</td></tr>' +
+          (num(inv.discount) ? '<tr><th>الخصم</th><td>' + money(inv.discount) + ' ' + esc(c) + '</td></tr>' : '') +
           '<tr><th>مبلغ العربون</th><td>' + money(inv.deposit) + ' ' + esc(c) + '</td></tr>' +
           '<tr class="due"><th>المبلغ المتبقي</th><td>' + money(remaining(inv)) + ' ' + esc(c) + '</td></tr>' +
+          '<tr class="words"><th>المبلغ كتابة</th><td>' + esc(amtWords(inv.total - num(inv.discount))) + '</td></tr>' +
         '</table>' +
+        (S.settings.terms ? '<div class="sh-terms">' + esc(S.settings.terms) + '</div>' : '') +
         '<div class="sh-foot"><span>' + esc(shopName()) + '</span>' +
           '<span>للشكاوى وخدمة العملاء: ' + esc(complaints()) + '</span>' +
           '<span>طُبعت في ' + fmtStamp() + '</span>' +
@@ -557,20 +662,80 @@
         dateLine('تاريخ الفاتورة', inv.invDate) +
         dateLine(isDelivered(inv) ? 'تاريخ التسليم الفعلي' : 'تاريخ الاستلام / التسليم', isDelivered(inv) ? delivInfo(inv).date : inv.delivDate) +
         '<hr class="th-hr">' +
-        line('اسم المصمم', inv.designer) +
-        line('اسم الخياط', inv.tailor) +
-        line('اسم الفني الثالث', inv.tech3) +
+        (inv.designer ? line('اسم المصمم', inv.designer) : '') +
+        (inv.tailor ? line('اسم الخياط', inv.tailor) : '') +
+        (inv.tech3 ? line('اسم الفني الثالث', inv.tech3) : '') +
+        ((inv.items && inv.items.length) ? '<hr class="th-hr">' + inv.items.map(function (it) {
+          return '<div class="th-line"><span>' + esc(it.name || '') + ' ×' + num(it.qty) + '</span><b>' + money(num(it.price) * num(it.qty)) + '</b></div>';
+        }).join('') : '') +
         '<hr class="th-hr">' +
         '<div class="th-amt">' +
           '<div class="th-line total"><span>الإجمالي</span><b>' + money(inv.total) + ' ' + esc(c) + '</b></div>' +
-          '<div class="th-line"><span>العربون</span><b>' + money(inv.deposit) + ' ' + esc(c) + '</b></div>' +
+          (num(inv.discount) ? '<div class="th-line"><span>الخصم</span><b>' + money(inv.discount) + ' ' + esc(c) + '</b></div>' : '') +
+          '<div class="th-line"><span>المدفوع / العربون</span><b>' + money(inv.deposit) + ' ' + esc(c) + '</b></div>' +
           '<div class="th-line due"><span>المتبقي</span><b>' + money(remaining(inv)) + ' ' + esc(c) + '</b></div>' +
         '</div>' +
+        '<div class="th-words">المبلغ كتابة: ' + esc(amtWords(inv.total - num(inv.discount))) + '</div>' +
+        (S.settings.terms ? '<div class="th-terms">' + esc(S.settings.terms) + '</div>' : '') +
         '<div class="th-thanks">شكراً لتعاملكم</div>' +
         '<div class="th-comp">للشكاوى وخدمة العملاء: ' + esc(complaints()) + '</div>' +
       '</div>';
   }
-  var PAGE_DIMS = { a4: [210, 297], a5: [148, 210], a4r: [210, 297], thermal: [80, 140] };
+  function w10Sheet(inv) {
+    var c = cur(), st = S.settings;
+    var items = inv.items || [];
+    var rows = items.map(function (it, i) {
+      return '<tr><td>' + (i + 1) + '</td><td class="nm">' + esc(it.name || '') + '</td>' +
+        '<td>' + money(it.price) + '</td><td>' + num(it.qty) + '</td>' +
+        '<td>' + money(num(it.price) * num(it.qty)) + '</td></tr>';
+    }).join('');
+    var blanks = '';
+    for (var i = items.length; i < 4; i++) blanks += '<tr><td>' + (i + 1) + '</td><td class="nm"></td><td></td><td></td><td></td></tr>';
+    var disc = num(inv.discount);
+    var paid = num(inv.deposit) + (inv.deliv ? num(inv.deliv.paid) : 0);
+    return '' +
+      '<div class="w10">' +
+        '<div class="w10-head">' +
+          '<div class="w10-r">' +
+            '<div class="w10-shop">' + esc(shopName()) + '</div>' +
+            '<div class="w10-tag">' + esc(st.tagline || 'خياطة وتصميم أزياء — تجزئة وجملة') + '</div>' +
+            '<div class="w10-branch">' + esc(st.branch || '') + '</div>' +
+          '</div>' +
+          '<div class="w10-m">' +
+            '<div class="w10-inv">فاتورة <b>' + esc(invNo(inv)) + '</b></div>' +
+            '<div class="w10-sn">سيريال البرنامج: ' + esc(inv.serial) + '</div>' +
+            '<div class="w10-date">' + hijri(inv.invDate) + ' هـ</div>' +
+            '<div class="w10-date2">' + fmtDate(inv.invDate) + ' م — ' + esc(inv.createdAt ? new Date(inv.createdAt).toTimeString().slice(0, 5) : '') + '</div>' +
+          '</div>' +
+          '<div class="w10-l">' +
+            (st.phone1 ? '<div>ج / ' + esc(st.phone1) + '</div>' : '') +
+            (st.phone2 ? '<div>ت / ' + esc(st.phone2) + '</div>' : '') +
+            (st.cr ? '<div>س.ت: ' + esc(st.cr) + '</div>' : '') +
+            (st.vat ? '<div>الرقم الضريبي: ' + esc(st.vat) + '</div>' : '') +
+          '</div>' +
+        '</div>' +
+        '<div class="w10-cust">' +
+          '<span>اسم العميل: <b>' + esc(inv.cust || '—') + '</b></span>' +
+          '<span>جوال: <b>' + esc(inv.phone || '—') + '</b></span>' +
+          '<span>التسليم: <b>' + (inv.delivDate ? hijri(inv.delivDate) + ' هـ' : '—') + '</b></span>' +
+          '<span>الموظف: <b>' + esc(inv.by || '—') + '</b></span>' +
+        '</div>' +
+        '<table class="w10-items">' +
+          '<thead><tr><th>م</th><th>الصنف</th><th>سعر الوحدة</th><th>الكمية</th><th>الإجمالي</th></tr></thead>' +
+          '<tbody>' + (rows + blanks) + '</tbody>' +
+        '</table>' +
+        '<div class="w10-tot">' +
+          '<span>الإجمالي: <b>' + money(inv.total) + '</b></span>' +
+          '<span>الخصم: <b>' + money(disc) + '</b></span>' +
+          '<span>المدفوع: <b>' + money(paid) + '</b></span>' +
+          '<span class="due">الباقي: <b>' + money(remaining(inv)) + '</b></span>' +
+        '</div>' +
+        '<div class="w10-words">المبلغ كتابة: <b>' + esc(amtWords(inv.total - disc)) + '</b></div>' +
+        '<div class="w10-terms">' + esc(st.terms || 'هام: يلزم على الزبونة قراءة التعليمات في خلف الفاتورة والموافقة والتوقيع عليها — الأسعار تشمل ضريبة القيمة المضافة.') + '</div>' +
+      '</div>';
+  }
+
+  var PAGE_DIMS = { a4: [210, 297], a5: [148, 210], a4r: [210, 297], thermal: [80, 140], w10: [200, 100] };
   function paperDims(size) {
     return PAGE_DIMS[size] || [210, 297];
   }
@@ -579,7 +744,7 @@
   }
   function ensureCalib() {
     if (!S.settings.calib) S.settings.calib = {};
-    ['a4', 'a5', 'a4r', 'thermal'].forEach(function (k) {
+    ['a4', 'a5', 'a4r', 'thermal', 'w10'].forEach(function (k) {
       var c = S.settings.calib[k] || {};
       S.settings.calib[k] = { x: num(c.x), y: num(c.y), k: c.k ? num(c.k) : 1, grid: !!c.grid };
     });
@@ -596,7 +761,9 @@
   function sheetFor(inv, size) {
     var c = calibFor(size);
     var inner;
-    if (size === 'a4r') {
+    if (size === 'w10') {
+      inner = w10Sheet(inv);
+    } else if (size === 'a4r') {
       inner = a4ReceiptSheet(inv);
     } else {
       var html = size === 'thermal' ? thermalSheet(inv) : wideSheet(inv, size);
@@ -682,10 +849,19 @@
     inner.style.height = Math.ceil(h * sc) + 'px';
     inner.style.width = Math.ceil(w * sc) + 'px';
   }
+  function applyPageSize(size) {
+    pageStyle.textContent = '@page{size:' + pageSizeFor(size) + ';margin:0}';
+    if (size !== 'thermal') return;
+    var sh = printRoot.querySelector('.sheet.thermal');
+    if (!sh) return;
+    var h = Math.max(60, Math.ceil(sh.offsetHeight * 25.4 / 96) + 1);
+    pageStyle.textContent = '@page{size:80mm ' + h + 'mm;margin:0}';
+  }
   function printHTML(html, size) {
     pageStyle.textContent = '@page{size:' + pageSizeFor(size) + ';margin:0}';
     printRoot.innerHTML = html;
     fitBoxes(printRoot);
+    applyPageSize(size);
     setTimeout(function () { window.print(); }, 150);
   }
   function doPrint(inv) { printHTML(sheetFor(inv, view.size), view.size); }
@@ -798,9 +974,9 @@
       if (view.id) { view.name = 'preview'; render(); } else backToList();
     });
     document.getElementById('cPrint').addEventListener('click', function () {
-      pageStyle.textContent = '@page{size:' + pageSizeFor(view.size) + ';margin:0}';
       printRoot.innerHTML = sheetFor(sampleInvoice(), view.size);
       fitBoxes(printRoot);
+      applyPageSize(view.size);
       setTimeout(function () { window.print(); }, 150);
     });
   }
@@ -870,6 +1046,20 @@
             '<input id="s_shop" placeholder="مثال: خياط الأناقة" value="' + esc(st.shop) + '"></div>' +
           '<div class="field"><label for="s_cur">العملة</label>' +
             '<input id="s_cur" placeholder="ر.س" value="' + esc(st.currency) + '"></div>' +
+          '<div class="field"><label for="s_tag">الوصف تحت اسم المحل (الترويسة)</label>' +
+            '<input id="s_tag" placeholder="خياطة وتصميم أزياء — تجزئة وجملة" value="' + esc(st.tagline || '') + '"></div>' +
+          '<div class="field"><label for="s_branch">الفرع</label>' +
+            '<input id="s_branch" placeholder="الفرع الأول" value="' + esc(st.branch || '') + '"></div>' +
+          '<div class="field"><label for="s_ph1">جوال المحل</label>' +
+            '<input id="s_ph1" inputmode="tel" value="' + esc(st.phone1 || '') + '"></div>' +
+          '<div class="field"><label for="s_ph2">تليفون المحل</label>' +
+            '<input id="s_ph2" inputmode="tel" value="' + esc(st.phone2 || '') + '"></div>' +
+          '<div class="field"><label for="s_cr">السجل التجاري</label>' +
+            '<input id="s_cr" value="' + esc(st.cr || '') + '"></div>' +
+          '<div class="field"><label for="s_vat">الرقم الضريبي</label>' +
+            '<input id="s_vat" value="' + esc(st.vat || '') + '"></div>' +
+          '<div class="field full"><label for="s_terms">سطر الشروط أسفل الفاتورة</label>' +
+            '<input id="s_terms" value="' + esc(st.terms || 'هام: يلزم على الزبونة قراءة التعليمات في خلف الفاتورة والموافقة والتوقيع عليها — الأسعار تشمل ضريبة القيمة المضافة.') + '"></div>' +
         '</div></div>' +
         '<div class="sect"><h3>أسماء افتراضية</h3><div class="body">' +
           '<div class="field"><label for="s_designer">اسم المصمم</label><input id="s_designer" value="' + esc(st.designer || '') + '"></div>' +
@@ -918,6 +1108,13 @@
     document.getElementById('saveSet').addEventListener('click', function () {
       st.shop = document.getElementById('s_shop').value.trim();
       st.currency = document.getElementById('s_cur').value.trim() || 'ر.س';
+      st.tagline = document.getElementById('s_tag').value.trim();
+      st.branch = document.getElementById('s_branch').value.trim();
+      st.phone1 = document.getElementById('s_ph1').value.trim();
+      st.phone2 = document.getElementById('s_ph2').value.trim();
+      st.cr = document.getElementById('s_cr').value.trim();
+      st.vat = document.getElementById('s_vat').value.trim();
+      st.terms = document.getElementById('s_terms').value.trim();
       st.designer = document.getElementById('s_designer').value.trim();
       st.tailor = document.getElementById('s_tailor').value.trim();
       st.tech3 = document.getElementById('s_tech3').value.trim();

@@ -400,6 +400,45 @@ body{padding-bottom:calc(66px + env(safe-area-inset-bottom))}
 .filterseg button{flex:1;font-size:12.5px}
 .th-sign{text-align:center;font-size:calc(2.9mm * var(--k,1));margin-top:3mm;border-top:.3mm dashed #000;padding-top:1.5mm}
 
+
+/* ---------- 20x10 cm sheet ---------- */
+.sheet.w10{width:200mm;height:100mm;padding:2.5mm 3mm;font-size:calc(2.7mm * var(--k,1));overflow:hidden}
+.sheet.w10 .sheet-in{height:100%}
+.w10{display:flex;flex-direction:column;height:100%}
+.sh-items{width:100%;border-collapse:collapse;margin-top:5mm}
+.sh-items th,.sh-items td{border:.3mm solid #bdbdbd;padding:2mm 2.5mm;font-size:calc(3.4mm * var(--k,1));text-align:center}
+.sh-items th{background:#f4f2ec;font-weight:700}
+.sh-items td.nm{text-align:right}
+.w10-head{display:flex;justify-content:space-between;gap:3mm;border-bottom:.4mm solid #000;padding-bottom:1.2mm;align-items:flex-start}
+.w10-r{max-width:70mm}
+.w10-shop{font-size:calc(4.4mm * var(--k,1));font-weight:800;line-height:1.1}
+.w10-tag{font-size:calc(2.3mm * var(--k,1));color:#222;margin-top:.4mm}
+.w10-branch{font-size:calc(2.3mm * var(--k,1));margin-top:.3mm}
+.w10-m{text-align:center;flex:0 0 auto}
+.w10-inv{font-size:calc(2.9mm * var(--k,1))}
+.w10-inv b{font-size:calc(4.6mm * var(--k,1))}
+.w10-sn,.w10-date2{font-size:calc(2.1mm * var(--k,1));color:#333}
+.w10-date{font-size:calc(2.8mm * var(--k,1));font-weight:700;margin-top:.4mm}
+.w10-l{text-align:left;font-size:calc(2.3mm * var(--k,1));line-height:1.5;max-width:55mm}
+.w10-cust{display:flex;justify-content:space-between;gap:2mm;font-size:calc(2.6mm * var(--k,1));
+  padding:.9mm 0;border-bottom:.2mm solid #777}
+.w10-items{width:100%;border-collapse:collapse;margin-top:1mm;flex:1}
+.w10-items th,.w10-items td{border:.2mm solid #555;padding:.5mm 1mm;font-size:calc(2.5mm * var(--k,1));text-align:center}
+.w10-items th{background:#eee;font-weight:700}
+.w10-items td.nm{text-align:right}
+.w10-tot{display:flex;justify-content:space-between;gap:2mm;border-top:.4mm solid #000;margin-top:1mm;
+  padding-top:.8mm;font-size:calc(2.9mm * var(--k,1));font-weight:700}
+.w10-words{margin-top:.7mm;font-size:calc(2.5mm * var(--k,1))}
+.w10-terms{margin-top:.5mm;font-size:calc(2mm * var(--k,1));color:#222;text-align:center}
+
+/* ---------- items editor ---------- */
+.items-edit{padding:10px 16px 0}
+.ie-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:8px}
+.ie-head b{font-size:13px}
+.ie-head span{font-size:11px;color:var(--ink2)}
+.item-row{display:grid;grid-template-columns:1fr 84px 62px 34px;gap:6px;margin-bottom:6px}
+.item-row input{padding:8px 9px;border:1px solid var(--line);border-radius:10px;font-size:14px;background:#fff;width:100%}
+
 @media print{
   html,body{background:#fff !important;margin:0 !important;padding:0 !important}
   #app,.toast,.fab{display:none !important}
@@ -421,3 +460,23 @@ body{padding-bottom:calc(66px + env(safe-area-inset-bottom))}
 .gridlayer i.h{left:0;right:0;height:.2mm}
 .gridlayer b{position:absolute;font-size:2.4mm;color:rgba(220,38,38,.85);font-weight:600;font-family:system-ui,sans-serif}
 @media print{.gridlayer i{background:rgba(220,38,38,.55)}}
+
+/* ---- words row + terms line ---- */
+.sh-amt tr.words th,.sh-amt tr.words td{font-weight:700;background:#fbfaf6}
+.sh-amt tr.words td{text-align:start;font-weight:700;white-space:normal}
+.sh-terms{margin-top:4mm;font-size:calc(2.9mm * var(--k,1));color:#444;line-height:1.5;text-align:start}
+.sheet.a4 .sh-terms{font-size:calc(3.2mm * var(--k,1));margin-top:5mm}
+.th-words{margin-top:1.5mm;font-size:calc(2.7mm * var(--k,1));text-align:center;line-height:1.4;font-weight:700}
+.th-terms{margin-top:1.5mm;font-size:calc(2.3mm * var(--k,1));color:#333;line-height:1.35;text-align:center}
+/* ---- A4 fit on one page ---- */
+.sheet.a4{padding:9mm 11mm}
+.sheet.a4 .sh-meta{margin-top:4mm}
+.sheet.a4 .sh-staff{margin-top:3mm}
+.sheet.a4 .sh-items{margin-top:4mm}
+.sheet.a4 .sh-items th,.sheet.a4 .sh-items td{font-size:calc(3.6mm * var(--k,1));padding:1.6mm 2.5mm}
+.sheet.a4 .sh-amt{margin-top:5mm}
+.sheet.a4 .sh-amt th,.sheet.a4 .sh-amt td{padding:3mm 4mm;font-size:calc(4.2mm * var(--k,1))}
+.sheet.a4 .sh-amt tr.due th,.sheet.a4 .sh-amt tr.due td{font-size:calc(5mm * var(--k,1))}
+.sheet.a4 .sh-foot{margin-top:6mm}
+/* ---- thermal compact ---- */
+.sheet.thermal{font-size:calc(3mm * var(--k,1));line-height:1.35;padding:3mm 3.6mm}
