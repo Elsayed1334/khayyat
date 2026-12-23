@@ -99,13 +99,58 @@
           '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>' +
         '</button>' +
         '<input type="date" class="nativedate" id="' + id + '_native" value="' + (iso || '') + '" tabindex="-1" aria-hidden="true">' +
-      '</div></div>';
+      '</div>' +
+      '<p class="dhint" id="' + id + '_h">' + (iso ? 'هجري: ' + hijri(iso) + ' هـ' : 'هجري: —') + '</p></div>';
   }
   function fmtDate(iso) {
     if (!iso) return '—';
     var p = String(iso).split('-');
     if (p.length !== 3) return esc(iso);
     return p[2] + '/' + p[1] + '/' + p[0];
+  }
+  function gregToJD(y, m, d) {
+    if (m < 3) { y -= 1; m += 12; }
+    var a = Math.floor(y / 100), b = 2 - a + Math.floor(a / 4);
+    return Math.floor(365.25 * (y + 4716)) + Math.floor(30.6001 * (m + 1)) + d + b - 1524;
+  }
+  function hijriFallback(y, m, d) {
+    var l = gregToJD(y, m, d) - 1948440 + 10632;
+    var n = Math.floor((l - 1) / 10631);
+    l = l - 10631 * n + 354;
+    var j = Math.floor((10985 - l) / 5316) * Math.floor((50 * l) / 17719) +
+            Math.floor(l / 5670) * Math.floor((43 * l) / 15238);
+    l = l - Math.floor((30 - j) / 15) * Math.floor((17719 * j) / 50) -
+        Math.floor(j / 16) * Math.floor((15238 * j) / 43) + 29;
+    var hm = Math.floor((24 * l) / 709);
+    var hd = l - Math.floor((709 * hm) / 24);
+    var hy = 30 * n + j - 30;
+    return { d: pad2(hd), m: pad2(hm), y: hy };
+  }
+  function hijriParts(iso) {
+    var p = String(iso || '').split('-');
+    if (p.length !== 3) return null;
+    var y = +p[0], m = +p[1], d = +p[2];
+    if (!y || !m || !d) return null;
+    try {
+      var f = new Intl.DateTimeFormat('en-u-ca-islamic-umalqura-nu-latn',
+        { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' });
+      var o = {};
+      f.formatToParts(new Date(Date.UTC(y, m - 1, d, 12))).forEach(function (x) { o[x.type] = x.value; });
+      var hy = parseInt(String(o.year).replace(/[^0-9]/g, ''), 10);
+      var hd = parseInt(String(o.day).replace(/[^0-9]/g, ''), 10);
+      var hm = parseInt(String(o.month).replace(/[^0-9]/g, ''), 10);
+      if (hy && hd && hm) return { d: pad2(hd), m: pad2(hm), y: hy };
+    } catch (e) {}
+    return hijriFallback(y, m, d);
+  }
+  function hijri(iso) {
+    var h = hijriParts(iso);
+    return h ? (h.d + '/' + h.m + '/' + h.y) : '—';
+  }
+  function dateCell(iso) {
+    if (!iso) return '<b class="dh">—</b>';
+    return '<b class="dh">' + hijri(iso) + ' <i class="hs">هـ</i></b>' +
+           '<span class="dg">' + fmtDate(iso) + ' م</span>';
   }
   function fmtStamp() {
     var d = new Date();
@@ -175,7 +220,8 @@
         '<div class="card-top">' +
           '<span class="badge">#' + esc(inv.serial) + '</span>' +
           '<span class="orig">أصلي: ' + esc(inv.origNo || '—') + '</span>' +
-          '<span class="dates">فاتورة ' + fmtDate(inv.invDate) + ' · تسليم ' + fmtDate(inv.delivDate) + '</span>' +
+          '<span class="dates">فاتورة ' + hijri(inv.invDate) + ' هـ · تسليم ' + hijri(inv.delivDate) + ' هـ' +
+            '<span class="dg2">' + fmtDate(inv.invDate) + ' · ' + fmtDate(inv.delivDate) + ' م</span></span>' +
         '</div>' +
         '<div class="card-body">' +
           '<div class="names">' +
@@ -277,12 +323,17 @@
     ['f_invDate', 'f_deliv'].forEach(function (id) {
       var txt = document.getElementById(id);
       var nat = document.getElementById(id + '_native');
+      var hint = document.getElementById(id + '_h');
+      function updHint(iso) {
+        if (hint) hint.textContent = iso ? 'هجري: ' + hijri(iso) + ' هـ' : 'هجري: —';
+      }
+      txt.addEventListener('input', function () { updHint(parseDate(txt.value)); });
       txt.addEventListener('blur', function () {
         var iso = parseDate(txt.value);
-        if (iso) txt.value = fmtDate(iso);
+        if (iso) { txt.value = fmtDate(iso); updHint(iso); }
       });
       nat.addEventListener('change', function () {
-        if (nat.value) txt.value = fmtDate(nat.value);
+        if (nat.value) { txt.value = fmtDate(nat.value); updHint(nat.value); }
       });
       var btn = document.querySelector('[data-cal="' + id + '"]');
       btn.addEventListener('click', function () {
@@ -356,8 +407,8 @@
           '<div class="sh-serial"><div class="lbl">سيريال</div><div class="num">#' + esc(inv.serial) + '</div></div>' +
         '</div>' +
         '<div class="sh-meta">' +
-          '<div class="sh-box"><span>تاريخ الفاتورة</span><b>' + fmtDate(inv.invDate) + '</b></div>' +
-          '<div class="sh-box"><span>تاريخ التسليم</span><b>' + fmtDate(inv.delivDate) + '</b></div>' +
+          '<div class="sh-box"><span>تاريخ الفاتورة</span>' + dateCell(inv.invDate) + '</div>' +
+          '<div class="sh-box"><span>تاريخ التسليم</span>' + dateCell(inv.delivDate) + '</div>' +
           '<div class="sh-box"><span>رقم الفاتورة الأصلي</span><b>' + esc(inv.origNo || '—') + '</b></div>' +
         '</div>' +
         '<div class="sh-staff">' +
@@ -382,6 +433,11 @@
     function line(label, val) {
       return '<div class="th-line"><span>' + label + '</span><b>' + esc(val || '—') + '</b></div>';
     }
+    function dateLine(label, iso) {
+      if (!iso) return '<div class="th-line"><span>' + label + '</span><b>—</b></div>';
+      return '<div class="th-line"><span>' + label + '</span><b class="dh">' + hijri(iso) +
+        ' <i class="hs">هـ</i><span class="dg">' + fmtDate(iso) + ' م</span></b></div>';
+    }
     return '' +
       '<div class="sheet thermal">' +
         '<div class="th-shop">' + esc(shopName()) + '</div>' +
@@ -389,8 +445,8 @@
         '<hr class="th-hr">' +
         '<div class="th-serial"><div class="lbl">سيريال</div><div class="num">#' + esc(inv.serial) + '</div></div>' +
         line('رقم الفاتورة الأصلي', inv.origNo) +
-        line('تاريخ الفاتورة', fmtDate(inv.invDate)) +
-        line('تاريخ التسليم', fmtDate(inv.delivDate)) +
+        dateLine('تاريخ الفاتورة', inv.invDate) +
+        dateLine('تاريخ التسليم', inv.delivDate) +
         '<hr class="th-hr">' +
         line('الخياط', inv.tailor) +
         line('المعلم', inv.teacher) +
@@ -441,7 +497,7 @@
   /* تصغير تلقائي لقيمة الخانة لو أطول من عرضها */
   function fitBoxes(root) {
     if (!root) return;
-    var els = root.querySelectorAll('.sh-box b, .th-line b');
+    var els = root.querySelectorAll('.sh-box b, .th-line b, .sh-box .dg');
     Array.prototype.forEach.call(els, function (el) {
       el.style.fontSize = '';
       var base = parseFloat(getComputedStyle(el).fontSize) || 0;
