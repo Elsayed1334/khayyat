@@ -1,0 +1,526 @@
+/* خياط — فواتير الخياطة */
+(function () {
+  'use strict';
+
+  var LS = 'khayyat_v1';
+  var SIZES = {
+    a4: { name: 'A4', page: 'A4 portrait' },
+    a5: { name: 'A5', page: 'A5 portrait' },
+    thermal: { name: 'حراري 80مم', page: '80mm auto' }
+  };
+
+  var app = document.getElementById('app');
+  var printRoot = document.getElementById('printRoot');
+  var toastEl = document.getElementById('toast');
+  var pageStyle = document.createElement('style');
+  document.head.appendChild(pageStyle);
+
+  var S = load();
+  var view = { name: 'list', id: null, size: 'a4', q: '' };
+  var toastTimer = null;
+
+  /* ---------------- storage ---------------- */
+  function defaults() {
+    return {
+      v: 1, counter: 0, invoices: [],
+      settings: { shop: '', tailor: '', teacher: '', tech3: '', currency: 'ر.س' }
+    };
+  }
+  function load() {
+    try {
+      var raw = localStorage.getItem(LS);
+      if (raw) {
+        var o = JSON.parse(raw);
+        if (o && Array.isArray(o.invoices)) {
+          var d = defaults();
+          o.settings = Object.assign(d.settings, o.settings || {});
+          o.counter = Number(o.counter) || 0;
+          o.invoices = o.invoices.filter(function (x) { return x && x.id; });
+          return o;
+        }
+      }
+    } catch (e) {}
+    return defaults();
+  }
+  function persist() {
+    try { localStorage.setItem(LS, JSON.stringify(S)); }
+    catch (e) { toast('مش قادر أحفظ على الجهاز — المساحة ممكن تكون مليانة'); }
+  }
+
+  /* ---------------- helpers ---------------- */
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function num(v) { var n = Number(v); return isFinite(n) ? n : 0; }
+  function money(v) {
+    return num(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+  function cur() { return S.settings.currency || 'ر.س'; }
+  function todayISO() {
+    var d = new Date();
+    var m = String(d.getMonth() + 1), day = String(d.getDate());
+    return d.getFullYear() + '-' + (m.length < 2 ? '0' + m : m) + '-' + (day.length < 2 ? '0' + day : day);
+  }
+  function fmtDate(iso) {
+    if (!iso) return '—';
+    var p = String(iso).split('-');
+    if (p.length !== 3) return esc(iso);
+    return p[2] + '/' + p[1] + '/' + p[0];
+  }
+  function fmtStamp() {
+    var d = new Date();
+    var p = function (n) { return (n < 10 ? '0' : '') + n; };
+    return p(d.getDate()) + '/' + p(d.getMonth() + 1) + '/' + d.getFullYear() + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+  }
+  function uid() {
+    return 'i' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  }
+  function toast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toastEl.classList.remove('show'); }, 2200);
+  }
+  function getInv(id) {
+    for (var i = 0; i < S.invoices.length; i++) if (S.invoices[i].id === id) return S.invoices[i];
+    return null;
+  }
+  function maxSerial() {
+    var m = 0;
+    S.invoices.forEach(function (x) { if (num(x.serial) > m) m = num(x.serial); });
+    return m;
+  }
+  function remaining(inv) { return num(inv.total) - num(inv.deposit); }
+
+  /* ---------------- top bar ---------------- */
+  function topbar(right) {
+    return '' +
+      '<div class="topbar">' +
+        '<div class="brand">' +
+          '<div class="mark">' + needleSVG() + '</div>' +
+          '<div><h1>خياط</h1><p>برنامج فواتير الخياطة</p></div>' +
+        '</div>' +
+        '<div class="sp"></div>' +
+        (right || '<button class="icon-btn" id="goSettings" title="الإعدادات" aria-label="الإعدادات">⚙</button>') +
+      '</div>';
+  }
+  function needleSVG() {
+    return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">' +
+      '<path d="M18.5 3.5 6 16"/><path d="M6 16l-1.6 4.4L8.8 19z"/><circle cx="15.6" cy="6.4" r="1.1"/><path d="M4 20c4-1 6-4 9-7"/></svg>';
+  }
+
+  /* ---------------- list ---------------- */
+  function filtered() {
+    var q = view.q.trim().toLowerCase();
+    var arr = S.invoices.slice().sort(function (a, b) { return num(b.serial) - num(a.serial); });
+    if (!q) return arr;
+    return arr.filter(function (x) {
+      return String(x.serial).indexOf(q) > -1 ||
+        String(x.origNo || '').toLowerCase().indexOf(q) > -1 ||
+        String(x.tailor || '').toLowerCase().indexOf(q) > -1 ||
+        String(x.teacher || '').toLowerCase().indexOf(q) > -1 ||
+        String(x.tech3 || '').toLowerCase().indexOf(q) > -1 ||
+        String(x.invDate || '').indexOf(q) > -1;
+    });
+  }
+  function dueTotal() {
+    var t = 0;
+    S.invoices.forEach(function (x) { t += remaining(x); });
+    return t;
+  }
+  function cardHTML(inv) {
+    var rem = remaining(inv);
+    return '' +
+      '<article class="card">' +
+        '<div class="card-top">' +
+          '<span class="badge">#' + esc(inv.serial) + '</span>' +
+          '<span class="orig">أصلي: ' + esc(inv.origNo || '—') + '</span>' +
+          '<span class="dates">فاتورة ' + fmtDate(inv.invDate) + ' · تسليم ' + fmtDate(inv.delivDate) + '</span>' +
+        '</div>' +
+        '<div class="card-body">' +
+          '<div class="names">' +
+            '<span>الخياط:</span> ' + esc(inv.tailor || '—') +
+            '<span>المعلم:</span> ' + esc(inv.teacher || '—') +
+            '<span>الفني الثالث:</span> ' + esc(inv.tech3 || '—') +
+          '</div>' +
+          '<div class="money-row">' +
+            '<span class="pill">الإجمالي <b>' + money(inv.total) + '</b></span>' +
+            '<span class="pill">العربون <b>' + money(inv.deposit) + '</b></span>' +
+            '<span class="pill due">المتبقي <b>' + money(rem) + '</b> ' + esc(cur()) + '</span>' +
+          '</div>' +
+        '</div>' +
+        '<div class="card-actions">' +
+          '<button class="btn primary sm" data-act="print" data-id="' + inv.id + '">طباعة</button>' +
+          '<button class="btn ghost sm" data-act="edit" data-id="' + inv.id + '">تعديل</button>' +
+          '<button class="btn danger sm" data-act="del" data-id="' + inv.id + '">حذف</button>' +
+        '</div>' +
+      '</article>';
+  }
+  function listHTML() {
+    var arr = filtered();
+    if (!arr.length) {
+      if (S.invoices.length) {
+        return '<div class="empty"><div class="big">🔍</div><h3>مفيش فاتورة بالبحث ده</h3><p>جرّب السيريال أو رقم الفاتورة الأصلي أو اسم الخياط.</p></div>';
+      }
+      return '<div class="empty"><div class="big">🧵</div><h3>مفيش فواتير لسه</h3><p>اضغط «فاتورة جديدة» وابدأ. السيريال بيزيد لوحده ومش بيتكرر.</p></div>';
+    }
+    return '<div class="list">' + arr.map(cardHTML).join('') + '</div>';
+  }
+  function renderList() {
+    app.innerHTML = topbar() +
+      '<main class="wrap">' +
+        '<div class="stats">' +
+          '<div class="stat"><span>عدد الفواتير</span><b>' + S.invoices.length + '</b></div>' +
+          '<div class="stat"><span>إجمالي المتبقي</span><b>' + money(dueTotal()) + ' <small>' + esc(cur()) + '</small></b></div>' +
+        '</div>' +
+        '<div class="search"><span class="ico">🔍</span>' +
+          '<input id="q" type="search" inputmode="search" placeholder="ابحث بالسيريال أو الرقم الأصلي أو الاسم" value="' + esc(view.q) + '"></div>' +
+        '<div id="listBox">' + listHTML() + '</div>' +
+      '</main>' +
+      '<button class="fab" id="newInv">＋ فاتورة جديدة</button>';
+
+    var q = document.getElementById('q');
+    q.addEventListener('input', function () {
+      view.q = q.value;
+      document.getElementById('listBox').innerHTML = listHTML();
+    });
+    document.getElementById('newInv').addEventListener('click', function () { openForm(null); });
+    document.getElementById('goSettings').addEventListener('click', function () { view.name = 'settings'; render(); });
+  }
+
+  /* ---------------- form ---------------- */
+  function openForm(id) {
+    view.name = 'form'; view.id = id || null; render();
+  }
+  function renderForm() {
+    var inv = view.id ? getInv(view.id) : null;
+    var isNew = !inv;
+    var nextSerial = S.counter + 1;
+    var v = inv || {
+      serial: nextSerial, origNo: '', invDate: todayISO(), delivDate: '',
+      tailor: S.settings.tailor || '', teacher: S.settings.teacher || '', tech3: S.settings.tech3 || '',
+      total: '', deposit: ''
+    };
+
+    app.innerHTML = topbar('<button class="icon-btn" id="back" aria-label="رجوع">✕</button>') +
+      '<main class="wrap narrow">' +
+        '<div class="card form">' +
+          '<div class="hd"><h2>' + (isNew ? 'فاتورة جديدة' : 'تعديل فاتورة #' + esc(inv.serial)) + '</h2>' +
+            '<p>' + (isNew ? 'السيريال بيتحسب لوحده: <b>#' + nextSerial + '</b>' : 'السيريال ثابت ومش بيتغير') + '</p></div>' +
+          '<div class="form-grid">' +
+            '<div class="field ro"><label>سيريال الفاتورة</label><input value="#' + esc(v.serial) + '" readonly tabindex="-1"></div>' +
+            '<div class="field"><label for="f_orig">رقم الفاتورة الأصلي</label>' +
+              '<input id="f_orig" inputmode="numeric" placeholder="الرقم اللي مكتوب في دفترك" value="' + esc(v.origNo) + '"></div>' +
+            '<div class="field"><label for="f_invDate">تاريخ الفاتورة</label>' +
+              '<input id="f_invDate" type="date" value="' + esc(v.invDate) + '"></div>' +
+            '<div class="field"><label for="f_deliv">تاريخ التسليم</label>' +
+              '<input id="f_deliv" type="date" value="' + esc(v.delivDate) + '"></div>' +
+            '<div class="field"><label for="f_tailor">اسم الخياط</label>' +
+              '<input id="f_tailor" placeholder="اسم الخياط" value="' + esc(v.tailor) + '"></div>' +
+            '<div class="field"><label for="f_teacher">اسم المعلم</label>' +
+              '<input id="f_teacher" placeholder="اسم المعلم" value="' + esc(v.teacher) + '"></div>' +
+            '<div class="field full"><label for="f_tech3">الفني الثالث</label>' +
+              '<input id="f_tech3" placeholder="اسم الفني الثالث" value="' + esc(v.tech3) + '"></div>' +
+          '</div>' +
+          '<div class="amounts">' +
+            '<div class="field"><label for="f_total">إجمالي المبلغ (' + esc(cur()) + ')</label>' +
+              '<input id="f_total" type="number" inputmode="decimal" step="0.01" min="0" placeholder="0.00" value="' + (v.total === '' ? '' : num(v.total)) + '"></div>' +
+            '<div class="field"><label for="f_deposit">العربون (' + esc(cur()) + ')</label>' +
+              '<input id="f_deposit" type="number" inputmode="decimal" step="0.01" min="0" placeholder="0.00" value="' + (v.deposit === '' ? '' : num(v.deposit)) + '"></div>' +
+          '</div>' +
+          '<div class="remaining-box"><span>المبلغ المتبقي</span><b id="remLive">' + money(0) + ' ' + esc(cur()) + '</b></div>' +
+          '<div class="form-actions">' +
+            '<button class="btn primary" id="saveBtn">' + (isNew ? 'حفظ الفاتورة' : 'حفظ التعديل') + '</button>' +
+            '<button class="btn ghost" id="cancelBtn">رجوع</button>' +
+          '</div>' +
+        '</div>' +
+      '</main>';
+
+    var totalEl = document.getElementById('f_total');
+    var depEl = document.getElementById('f_deposit');
+    function live() {
+      document.getElementById('remLive').textContent = money(num(totalEl.value) - num(depEl.value)) + ' ' + cur();
+    }
+    totalEl.addEventListener('input', live);
+    depEl.addEventListener('input', live);
+    live();
+
+    document.getElementById('back').addEventListener('click', backToList);
+    document.getElementById('cancelBtn').addEventListener('click', backToList);
+    document.getElementById('saveBtn').addEventListener('click', function () {
+      var data = {
+        origNo: document.getElementById('f_orig').value.trim(),
+        invDate: document.getElementById('f_invDate').value || todayISO(),
+        delivDate: document.getElementById('f_deliv').value,
+        tailor: document.getElementById('f_tailor').value.trim(),
+        teacher: document.getElementById('f_teacher').value.trim(),
+        tech3: document.getElementById('f_tech3').value.trim(),
+        total: num(totalEl.value),
+        deposit: num(depEl.value)
+      };
+      if (!totalEl.value.trim() && !data.deposit) {
+        toast('اكتب إجمالي المبلغ الأول');
+        totalEl.focus();
+        return;
+      }
+      var saved;
+      if (isNew) {
+        saved = Object.assign({ id: uid(), serial: S.counter + 1, createdAt: new Date().toISOString() }, data);
+        S.counter = saved.serial;
+        S.invoices.push(saved);
+      } else {
+        Object.assign(inv, data);
+        saved = inv;
+      }
+      persist();
+      view.name = 'preview'; view.id = saved.id; view.size = 'a4';
+      render();
+      toast('تم الحفظ — سيريال #' + saved.serial);
+    });
+  }
+  function backToList() { view.name = 'list'; view.id = null; render(); }
+
+  /* ---------------- sheets ---------------- */
+  function shopName() { return S.settings.shop || 'خياط'; }
+  function wideSheet(inv, size) {
+    var c = cur();
+    return '' +
+      '<div class="sheet ' + size + '">' +
+        '<div class="sh-head">' +
+          '<div>' +
+            '<div class="sh-shop">' + esc(shopName()) + '</div>' +
+            '<div class="sh-sub">فاتورة خياطة</div>' +
+          '</div>' +
+          '<div class="sh-serial"><div class="lbl">سيريال</div><div class="num">#' + esc(inv.serial) + '</div></div>' +
+        '</div>' +
+        '<div class="sh-meta">' +
+          '<div class="sh-box"><span>تاريخ الفاتورة</span><b>' + fmtDate(inv.invDate) + '</b></div>' +
+          '<div class="sh-box"><span>تاريخ التسليم</span><b>' + fmtDate(inv.delivDate) + '</b></div>' +
+          '<div class="sh-box"><span>رقم الفاتورة الأصلي</span><b>' + esc(inv.origNo || '—') + '</b></div>' +
+        '</div>' +
+        '<div class="sh-staff">' +
+          '<div class="sh-box"><span>اسم الخياط</span><b>' + esc(inv.tailor || '—') + '</b></div>' +
+          '<div class="sh-box"><span>اسم المعلم</span><b>' + esc(inv.teacher || '—') + '</b></div>' +
+          '<div class="sh-box"><span>الفني الثالث</span><b>' + esc(inv.tech3 || '—') + '</b></div>' +
+        '</div>' +
+        '<table class="sh-amt">' +
+          '<tr><th>إجمالي المبلغ</th><td>' + money(inv.total) + ' ' + esc(c) + '</td></tr>' +
+          '<tr><th>مبلغ العربون</th><td>' + money(inv.deposit) + ' ' + esc(c) + '</td></tr>' +
+          '<tr class="due"><th>المبلغ المتبقي</th><td>' + money(remaining(inv)) + ' ' + esc(c) + '</td></tr>' +
+        '</table>' +
+        '<div class="sh-foot"><span>' + esc(shopName()) + '</span><span>طُبعت في ' + fmtStamp() + '</span></div>' +
+      '</div>';
+  }
+  function thermalSheet(inv) {
+    var c = cur();
+    function line(label, val) {
+      return '<div class="th-line"><span>' + label + '</span><b>' + esc(val || '—') + '</b></div>';
+    }
+    return '' +
+      '<div class="sheet thermal">' +
+        '<div class="th-shop">' + esc(shopName()) + '</div>' +
+        '<div class="th-sub">فاتورة خياطة</div>' +
+        '<hr class="th-hr">' +
+        '<div class="th-serial"><div class="lbl">سيريال</div><div class="num">#' + esc(inv.serial) + '</div></div>' +
+        line('رقم الفاتورة الأصلي', inv.origNo) +
+        line('تاريخ الفاتورة', fmtDate(inv.invDate)) +
+        line('تاريخ التسليم', fmtDate(inv.delivDate)) +
+        '<hr class="th-hr">' +
+        line('الخياط', inv.tailor) +
+        line('المعلم', inv.teacher) +
+        line('الفني الثالث', inv.tech3) +
+        '<hr class="th-hr">' +
+        '<div class="th-amt">' +
+          '<div class="th-line total"><span>الإجمالي</span><b>' + money(inv.total) + ' ' + esc(c) + '</b></div>' +
+          '<div class="th-line"><span>العربون</span><b>' + money(inv.deposit) + ' ' + esc(c) + '</b></div>' +
+          '<div class="th-line due"><span>المتبقي</span><b>' + money(remaining(inv)) + ' ' + esc(c) + '</b></div>' +
+        '</div>' +
+        '<div class="th-thanks">شكراً لتعاملكم</div>' +
+      '</div>';
+  }
+  function sheetFor(inv, size) {
+    return size === 'thermal' ? thermalSheet(inv) : wideSheet(inv, size);
+  }
+
+  /* ---------------- preview ---------------- */
+  function renderPreview() {
+    var inv = getInv(view.id);
+    if (!inv) { backToList(); return; }
+    var tabs = '';
+    Object.keys(SIZES).forEach(function (k) {
+      tabs += '<button data-size="' + k + '" class="' + (view.size === k ? 'on' : '') + '">' + SIZES[k].name + '</button>';
+    });
+    app.innerHTML = topbar('<button class="icon-btn" id="back" aria-label="رجوع">✕</button>') +
+      '<main class="wrap">' +
+        '<div class="pv-head">' +
+          '<div class="seg" id="seg">' + tabs + '</div>' +
+        '</div>' +
+        '<p class="pv-note">معاينة الطباعة — سيريال #' + esc(inv.serial) + '. اختار المقاس، وبعدها «طباعة».</p>' +
+        '<div class="pv-stage"><div class="pv-inner" id="pvInner">' + sheetFor(inv, view.size) + '</div></div>' +
+        '<div class="pv-actions">' +
+          '<button class="btn primary" id="printBtn">طباعة ' + SIZES[view.size].name + '</button>' +
+          '<button class="btn ghost" id="editBtn">تعديل</button>' +
+          '<button class="btn ghost" id="listBtn">كل الفواتير</button>' +
+        '</div>' +
+      '</main>';
+
+    fitSheet();
+    document.getElementById('seg').addEventListener('click', function (e) {
+      var b = e.target.closest('button[data-size]');
+      if (!b) return;
+      view.size = b.getAttribute('data-size');
+      renderPreview();
+    });
+    document.getElementById('back').addEventListener('click', backToList);
+    document.getElementById('listBtn').addEventListener('click', backToList);
+    document.getElementById('editBtn').addEventListener('click', function () { openForm(inv.id); });
+    document.getElementById('printBtn').addEventListener('click', function () { doPrint(inv); });
+  }
+  function fitSheet() {
+    var stage = document.querySelector('.pv-stage');
+    var inner = document.getElementById('pvInner');
+    if (!stage || !inner) return;
+    var sheet = inner.querySelector('.sheet');
+    if (!sheet) return;
+    sheet.style.transform = 'none';
+    inner.style.height = 'auto';
+    inner.style.width = 'auto';
+    var avail = stage.clientWidth - 24;
+    var w = sheet.offsetWidth, h = sheet.offsetHeight;
+    if (!w) return;
+    var sc = Math.min(1, avail / w);
+    sheet.style.transform = 'scale(' + sc + ')';
+    inner.style.height = Math.ceil(h * sc) + 'px';
+    inner.style.width = Math.ceil(w * sc) + 'px';
+  }
+  function doPrint(inv) {
+    pageStyle.textContent = '@page{size:' + SIZES[view.size].page + ';margin:0}';
+    printRoot.innerHTML = sheetFor(inv, view.size);
+    setTimeout(function () { window.print(); }, 60);
+  }
+  window.addEventListener('afterprint', function () { printRoot.innerHTML = ''; });
+  window.addEventListener('resize', fitSheet);
+
+  /* ---------------- settings ---------------- */
+  function renderSettings() {
+    var st = S.settings;
+    app.innerHTML = topbar('<button class="icon-btn" id="back" aria-label="رجوع">✕</button>') +
+      '<main class="wrap narrow">' +
+        '<div class="sect"><h3>بيانات المحل</h3><div class="body">' +
+          '<div class="field"><label for="s_shop">اسم المحل (بيظهر فوق الفاتورة)</label>' +
+            '<input id="s_shop" placeholder="مثال: خياط الأناقة" value="' + esc(st.shop) + '"></div>' +
+          '<div class="field"><label for="s_cur">العملة</label>' +
+            '<input id="s_cur" placeholder="ر.س" value="' + esc(st.currency) + '"></div>' +
+        '</div></div>' +
+        '<div class="sect"><h3>أسماء افتراضية</h3><div class="body">' +
+          '<div class="field"><label for="s_tailor">اسم الخياط</label><input id="s_tailor" value="' + esc(st.tailor) + '"></div>' +
+          '<div class="field"><label for="s_teacher">اسم المعلم</label><input id="s_teacher" value="' + esc(st.teacher) + '"></div>' +
+          '<div class="field"><label for="s_tech3">الفني الثالث</label><input id="s_tech3" value="' + esc(st.tech3) + '"></div>' +
+          '<p class="note">بتتحط لوحدها في كل فاتورة جديدة، وتقدر تغيّرها في الفاتورة نفسها.</p>' +
+        '</div></div>' +
+        '<div class="sect"><h3>السيريال</h3><div class="body">' +
+          '<div class="field"><label for="s_next">السيريال الجاي</label>' +
+            '<input id="s_next" type="number" min="1" step="1" value="' + (S.counter + 1) + '"></div>' +
+          '<p class="note">بيزيد لوحده مع كل فاتورة ومش بيتكرر. غيّره بس لو بدأت من رقم قديم في دفترك — مش هيقبل رقم أقل من آخر سيريال مستخدم (' + maxSerial() + ').</p>' +
+        '</div></div>' +
+        '<div class="sect"><h3>نسخة احتياطية</h3><div class="body">' +
+          '<div class="row-btns">' +
+            '<button class="btn ghost" id="expBtn">تصدير نسخة</button>' +
+            '<button class="btn ghost" id="impBtn">استيراد نسخة</button>' +
+            '<input id="impFile" type="file" accept="application/json,.json" style="display:none">' +
+          '</div>' +
+          '<p class="note">البيانات محفوظة على الجهاز ده بس. صدّر نسخة لو هتفتح البرنامج من جهاز تاني أو عايز تأمّنها.</p>' +
+        '</div></div>' +
+        '<div class="form-actions"><button class="btn primary block" id="saveSet">حفظ الإعدادات</button></div>' +
+      '</main>';
+
+    document.getElementById('back').addEventListener('click', backToList);
+    document.getElementById('saveSet').addEventListener('click', function () {
+      st.shop = document.getElementById('s_shop').value.trim();
+      st.currency = document.getElementById('s_cur').value.trim() || 'ر.س';
+      st.tailor = document.getElementById('s_tailor').value.trim();
+      st.teacher = document.getElementById('s_teacher').value.trim();
+      st.tech3 = document.getElementById('s_tech3').value.trim();
+      var next = parseInt(document.getElementById('s_next').value, 10);
+      if (isFinite(next) && next > 0) {
+        if (next - 1 < maxSerial()) {
+          toast('السيريال مش يقل عن #' + maxSerial() + ' — الفواتير المحفوظة مستخدمة');
+        } else {
+          S.counter = next - 1;
+        }
+      }
+      persist();
+      toast('تم حفظ الإعدادات');
+      backToList();
+    });
+    document.getElementById('expBtn').addEventListener('click', exportData);
+    document.getElementById('impBtn').addEventListener('click', function () { document.getElementById('impFile').click(); });
+    document.getElementById('impFile').addEventListener('change', importData);
+  }
+  function exportData() {
+    var blob = new Blob([JSON.stringify(S, null, 2)], { type: 'application/json' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'khayyat-backup-' + todayISO() + '.json';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 3000);
+    toast('تم تصدير النسخة');
+  }
+  function importData(e) {
+    var f = e.target.files && e.target.files[0];
+    if (!f) return;
+    var r = new FileReader();
+    r.onload = function () {
+      try {
+        var o = JSON.parse(r.result);
+        if (!o || !Array.isArray(o.invoices)) throw new Error('bad');
+        if (!confirm('هيتم استبدال كل الفواتير الحالية بالنسخة المستوردة (' + o.invoices.length + ' فاتورة). تكمل؟')) return;
+        var d = defaults();
+        S = { v: 1, invoices: o.invoices, counter: Number(o.counter) || maxSerial(), settings: Object.assign(d.settings, o.settings || {}) };
+        persist();
+        toast('تم استيراد ' + S.invoices.length + ' فاتورة');
+        backToList();
+      } catch (err) {
+        toast('الملف مش نسخة صحيحة');
+      }
+    };
+    r.readAsText(f);
+  }
+
+  /* ---------------- events / render ---------------- */
+  app.addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-act]');
+    if (!b) return;
+    var id = b.getAttribute('data-id');
+    var act = b.getAttribute('data-act');
+    if (act === 'print') { view.name = 'preview'; view.id = id; view.size = 'a4'; render(); }
+    else if (act === 'edit') { openForm(id); }
+    else if (act === 'del') {
+      var inv = getInv(id);
+      if (!inv) return;
+      if (!confirm('تحذف فاتورة سيريال #' + inv.serial + '؟ السيريال مش هيتكرر تاني.')) return;
+      S.invoices = S.invoices.filter(function (x) { return x.id !== id; });
+      persist();
+      toast('تم الحذف');
+      render();
+    }
+  });
+
+  function render() {
+    if (view.name === 'form') renderForm();
+    else if (view.name === 'preview') renderPreview();
+    else if (view.name === 'settings') renderSettings();
+    else renderList();
+    window.scrollTo(0, 0);
+  }
+
+  render();
+
+  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('sw.js').catch(function () {});
+    });
+  }
+})();
