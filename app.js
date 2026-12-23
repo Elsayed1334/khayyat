@@ -18,12 +18,21 @@
   var S = load();
   var view = { name: 'list', id: null, size: 'a4', q: '' };
   var toastTimer = null;
+  var deferredPrompt = null;
+  window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); deferredPrompt = e; });
 
   /* ---------------- storage ---------------- */
   function defaults() {
     return {
       v: 1, counter: 0, invoices: [],
-      settings: { shop: '', tailor: '', teacher: '', tech3: '', currency: 'ر.س' }
+      settings: {
+        shop: '', tailor: '', teacher: '', tech3: '', currency: 'ر.س',
+        calib: {
+          a4: { x: 0, y: 0, k: 1, grid: false },
+          a5: { x: 0, y: 0, k: 1, grid: false },
+          thermal: { x: 0, y: 0, k: 1, grid: false }
+        }
+      }
     };
   }
   function load() {
@@ -388,8 +397,31 @@
         '<div class="th-thanks">شكراً لتعاملكم</div>' +
       '</div>';
   }
+  var PAGE_DIMS = { a4: [210, 297], a5: [148, 210], thermal: [80, 140] };
+  function ensureCalib() {
+    if (!S.settings.calib) S.settings.calib = {};
+    ['a4', 'a5', 'thermal'].forEach(function (k) {
+      var c = S.settings.calib[k] || {};
+      S.settings.calib[k] = { x: num(c.x), y: num(c.y), k: c.k ? num(c.k) : 1, grid: !!c.grid };
+    });
+  }
+  function calibFor(size) { ensureCalib(); return S.settings.calib[size]; }
+  function gridHTML(size) {
+    var d = PAGE_DIMS[size] || [210, 297], w = d[0], h = d[1], out = '', i;
+    for (i = 10; i < w; i += 10) out += '<i class="v" style="left:' + i + 'mm"></i>';
+    for (i = 10; i < h; i += 10) out += '<i class="h" style="top:' + i + 'mm"></i>';
+    for (i = 20; i < w; i += 20) out += '<b style="left:' + (i + 0.6) + 'mm;top:0.8mm">' + i + '</b>';
+    for (i = 20; i < h; i += 20) out += '<b style="right:0.6mm;top:' + (i + 0.2) + 'mm">' + i + '</b>';
+    return '<div class="gridlayer">' + out + '</div>';
+  }
   function sheetFor(inv, size) {
-    return size === 'thermal' ? thermalSheet(inv) : wideSheet(inv, size);
+    var c = calibFor(size);
+    var html = size === 'thermal' ? thermalSheet(inv) : wideSheet(inv, size);
+    var inner = html.replace(/^\s*<div class="sheet [^"]*">/, '').replace(/<\/div>\s*$/, '');
+    var style = '--dx:' + c.x + 'mm;--dy:' + c.y + 'mm;--k:' + c.k;
+    var grid = c.grid ? gridHTML(size) : '';
+    return '<div class="sheet ' + size + '" style="' + style + '">' + grid +
+      '<div class="sheet-in">' + inner + '</div></div>';
   }
 
   /* ---------------- preview ---------------- */
@@ -405,10 +437,12 @@
         '<div class="pv-head">' +
           '<div class="seg" id="seg">' + tabs + '</div>' +
         '</div>' +
-        '<p class="pv-note">معاينة الطباعة — سيريال #' + esc(inv.serial) + '. اختار المقاس، وبعدها «طباعة».</p>' +
+        '<p class="pv-note">معاينة الطباعة، سيريال #' + esc(inv.serial) + '. اختار المقاس وبعدها «طباعة».<br>' +
+          'في نافذة الطباعة: الهوامش <b>بلا (None)</b>، المقياس <b>100%</b>، وشغّل <b>رسومات الخلفية</b> لو ظهر الخيار. ولو الورق مطبوع جاهز، اضبط المحاذاة من «معايرة الطباعة».</p>' +
         '<div class="pv-stage"><div class="pv-inner" id="pvInner">' + sheetFor(inv, view.size) + '</div></div>' +
         '<div class="pv-actions">' +
           '<button class="btn primary" id="printBtn">طباعة ' + SIZES[view.size].name + '</button>' +
+          '<button class="btn ghost" id="calibBtn">معايرة الطباعة</button>' +
           '<button class="btn ghost" id="editBtn">تعديل</button>' +
           '<button class="btn ghost" id="listBtn">كل الفواتير</button>' +
         '</div>' +
@@ -424,6 +458,7 @@
     document.getElementById('back').addEventListener('click', backToList);
     document.getElementById('listBtn').addEventListener('click', backToList);
     document.getElementById('editBtn').addEventListener('click', function () { openForm(inv.id); });
+    document.getElementById('calibBtn').addEventListener('click', function () { view.name = 'calib'; render(); });
     document.getElementById('printBtn').addEventListener('click', function () { doPrint(inv); });
   }
   function fitSheet() {
@@ -451,6 +486,104 @@
   window.addEventListener('afterprint', function () { printRoot.innerHTML = ''; });
   window.addEventListener('resize', fitSheet);
 
+
+  /* ---------------- print calibration ---------------- */
+  function sampleInvoice() {
+    var arr = S.invoices.slice().sort(function (a, b) { return num(b.serial) - num(a.serial); });
+    if (arr.length) return arr[0];
+    return {
+      serial: 1, origNo: '1204', invDate: todayISO(), delivDate: '',
+      tailor: S.settings.tailor || 'اسم الخياط',
+      teacher: S.settings.teacher || 'اسم المعلم',
+      tech3: S.settings.tech3 || 'الفني الثالث',
+      total: 1250, deposit: 500
+    };
+  }
+  function calibRow(label, rangeId, numId, val, step) {
+    return '<div class="calrow"><label>' + label + '</label>' +
+      '<input type="range" id="' + rangeId + '" min="-40" max="40" step="' + step + '" value="' + val + '">' +
+      '<input type="number" id="' + numId + '" min="-40" max="40" step="' + step + '" value="' + val + '">' +
+      '<span>مم</span></div>';
+  }
+  function renderCalib() {
+    var size = view.size || 'a4';
+    var c = calibFor(size);
+    var tabs = '';
+    Object.keys(SIZES).forEach(function (k) {
+      tabs += '<button data-size="' + k + '" class="' + (size === k ? 'on' : '') + '">' + SIZES[k].name + '</button>';
+    });
+    app.innerHTML = topbar('<button class="icon-btn" id="back" aria-label="رجوع">✕</button>') +
+      '<main class="wrap">' +
+        '<div class="sect"><h3>تثبيت البرنامج</h3><div class="body">' +
+          '<p class="note" style="margin-top:0">البرنامج بيشتغل أوفلاين بعد أول فتح، وبيتثبت كتطبيق على الكمبيوتر أو الموبايل من غير متجر.</p>' +
+          '<button class="btn ghost" id="installBtn">تثبيت على الجهاز</button>' +
+          '<p class="note" id="installHint"></p>' +
+        '</div></div>' +
+        '<div class="sect"><h3>معايرة الطباعة</h3><div class="body">' +
+          '<div class="seg" id="cseg" style="margin-bottom:14px">' + tabs + '</div>' +
+          calibRow('إزاحة أفقية', 'cx', 'cxn', c.x, '0.5') +
+          calibRow('إزاحة رأسية', 'cy', 'cyn', c.y, '0.5') +
+          '<div class="calrow"><label>حجم الخط</label>' +
+            '<input type="range" id="ck" min="60" max="140" step="1" value="' + Math.round(c.k * 100) + '">' +
+            '<span id="ckv" style="min-width:56px;text-align:center">' + Math.round(c.k * 100) + '%</span></div>' +
+          '<label class="chk"><input type="checkbox" id="cgrid"' + (c.grid ? ' checked' : '') + '> طباعة شبكة معايرة (خط كل 10 مم)</label>' +
+          '<p class="note">اطبع ورقة عادية بالشبكة، حطها فوق الورق المطبوع، وقيس الفرق. بعدها عدّل الإزاحة لحد ما الكلام يقع جوه الخانات.</p>' +
+        '</div></div>' +
+        '<div class="pv-stage"><div class="pv-inner" id="pvInner">' + sheetFor(sampleInvoice(), size) + '</div></div>' +
+        '<div class="pv-actions">' +
+          '<button class="btn primary" id="cPrint">طباعة تجريبية</button>' +
+          '<button class="btn ghost" id="cSave">حفظ</button>' +
+        '</div>' +
+      '</main>';
+    fitSheet();
+    function refresh() {
+      document.getElementById('pvInner').innerHTML = sheetFor(sampleInvoice(), view.size);
+      fitSheet();
+    }
+    function bindNum(rangeId, numId, key) {
+      var r = document.getElementById(rangeId), n = document.getElementById(numId);
+      function apply(v) {
+        v = Math.max(-40, Math.min(40, num(v)));
+        calibFor(view.size)[key] = v;
+        r.value = v; n.value = v;
+        refresh();
+      }
+      r.addEventListener('input', function () { apply(r.value); });
+      n.addEventListener('change', function () { apply(n.value); });
+    }
+    bindNum('cx', 'cxn', 'x');
+    bindNum('cy', 'cyn', 'y');
+    document.getElementById('ck').addEventListener('input', function () {
+      var v = Math.max(0.6, Math.min(1.4, num(this.value) / 100));
+      calibFor(view.size).k = v;
+      document.getElementById('ckv').textContent = Math.round(v * 100) + '%';
+      refresh();
+    });
+    document.getElementById('cgrid').addEventListener('change', function () {
+      calibFor(view.size).grid = this.checked;
+      refresh();
+    });
+    document.getElementById('cseg').addEventListener('click', function (e) {
+      var b = e.target.closest('button[data-size]');
+      if (!b) return;
+      view.size = b.getAttribute('data-size');
+      renderCalib();
+    });
+    document.getElementById('back').addEventListener('click', function () {
+      if (view.id) { view.name = 'preview'; render(); } else backToList();
+    });
+    document.getElementById('cSave').addEventListener('click', function () {
+      persist();
+      toast('تم حفظ معايرة ' + SIZES[view.size].name);
+      if (view.id) { view.name = 'preview'; render(); } else backToList();
+    });
+    document.getElementById('cPrint').addEventListener('click', function () {
+      pageStyle.textContent = '@page{size:' + SIZES[view.size].page + ';margin:0}';
+      printRoot.innerHTML = sheetFor(sampleInvoice(), view.size);
+      setTimeout(function () { window.print(); }, 60);
+    });
+  }
+
   /* ---------------- settings ---------------- */
   function renderSettings() {
     var st = S.settings;
@@ -472,6 +605,10 @@
           '<div class="field"><label for="s_next">السيريال الجاي</label>' +
             '<input id="s_next" type="number" min="1" step="1" value="' + (S.counter + 1) + '"></div>' +
           '<p class="note">بيزيد لوحده مع كل فاتورة ومش بيتكرر. غيّره بس لو بدأت من رقم قديم في دفترك — مش هيقبل رقم أقل من آخر سيريال مستخدم (' + maxSerial() + ').</p>' +
+        '</div></div>' +
+        '<div class="sect"><h3>معايرة الطباعة</h3><div class="body">' +
+          '<p class="note" style="margin-top:0">لو بتطبع على ورق فواتير مطبوع جاهز، اضبط إزاحة كل قالب (A4 / A5 / حراري) وحجم الخط من هنا.</p>' +
+          '<button class="btn ghost" id="calibOpen">فتح معايرة الطباعة</button>' +
         '</div></div>' +
         '<div class="sect"><h3>نسخة احتياطية</h3><div class="body">' +
           '<div class="row-btns">' +
@@ -503,6 +640,19 @@
       toast('تم حفظ الإعدادات');
       backToList();
     });
+    var ib = document.getElementById('installBtn');
+    ib.addEventListener('click', function () {
+      if (deferredPrompt) {
+        deferredPrompt.prompt();
+        deferredPrompt = null;
+      } else {
+        toast('من قائمة المتصفح: تثبيت التطبيق / Install app');
+      }
+    });
+    document.getElementById('installHint').textContent = deferredPrompt
+      ? 'اضغط الزرار وهيتثبت على الجهاز.'
+      : 'لو الزرار مش شغال: من Chrome أو Edge افتح القائمة (⋮) واختار «تثبيت التطبيق» أو «Install app».';
+    document.getElementById('calibOpen').addEventListener('click', function () { view.size = 'a4'; view.name = 'calib'; render(); });
     document.getElementById('expBtn').addEventListener('click', exportData);
     document.getElementById('impBtn').addEventListener('click', function () { document.getElementById('impFile').click(); });
     document.getElementById('impFile').addEventListener('change', importData);
@@ -560,6 +710,7 @@
     if (view.name === 'form') renderForm();
     else if (view.name === 'preview') renderPreview();
     else if (view.name === 'settings') renderSettings();
+    else if (view.name === 'calib') renderCalib();
     else renderList();
     window.scrollTo(0, 0);
   }

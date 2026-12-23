@@ -159,6 +159,15 @@ a{color:var(--brand2)}
 .row-btns{display:flex;gap:8px;flex-wrap:wrap}
 .note{font-size:12px;color:var(--ink2);margin:8px 0 0}
 
+
+.calrow{display:flex;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap}
+.calrow label{min-width:92px;font-size:13px;font-weight:700;color:var(--ink2)}
+.calrow input[type="range"]{flex:1;min-width:140px;accent-color:var(--brand)}
+.calrow input[type="number"]{width:78px;padding:8px;border:1px solid var(--line);border-radius:10px;text-align:center;font-size:15px}
+.calrow span{font-size:12.5px;color:var(--ink2)}
+.chk{display:flex;align-items:center;gap:8px;font-size:14px;margin:6px 0 0}
+.chk input{width:18px;height:18px;accent-color:var(--brand)}
+
 /* ---------- toast ---------- */
 .toast{
   position:fixed;inset-inline:0;bottom:calc(90px + env(safe-area-inset-bottom));margin:auto;width:max-content;max-width:86vw;
@@ -170,6 +179,7 @@ a{color:var(--brand2)}
 /* ================= PRINT SHEETS ================= */
 .print-root{display:none}
 .sheet{
+  --k:1;position:relative;overflow:hidden;
   background:#fff;color:#000;box-sizing:border-box;
   font-family:"Segoe UI","Noto Naskh Arabic","Tahoma",sans-serif;
 }
@@ -178,36 +188,36 @@ a{color:var(--brand2)}
 .sheet.thermal{width:80mm;padding:4mm 4.5mm}
 
 .sh-head{display:flex;align-items:flex-start;justify-content:space-between;gap:6mm;border-bottom:.5mm solid #0f3d3e;padding-bottom:3mm}
-.sh-shop{font-size:7.2mm;font-weight:800;line-height:1.15;color:#0f3d3e}
-.sh-sub{font-size:3.4mm;color:#444;margin-top:1mm;letter-spacing:.2px}
+.sh-shop{font-size:calc(7.2mm * var(--k,1));font-weight:800;line-height:1.15;color:#0f3d3e}
+.sh-sub{font-size:calc(3.4mm * var(--k,1));color:#444;margin-top:1mm;letter-spacing:.2px}
 .sh-serial{text-align:center;border:.4mm solid #0f3d3e;border-radius:2mm;padding:2mm 3.4mm;min-width:30mm}
-.sh-serial .lbl{font-size:2.9mm;color:#555}
-.sh-serial .num{font-size:8mm;font-weight:800;line-height:1.05;color:#0f3d3e;font-variant-numeric:tabular-nums}
+.sh-serial .lbl{font-size:calc(2.9mm * var(--k,1));color:#555}
+.sh-serial .num{font-size:calc(8mm * var(--k,1));font-weight:800;line-height:1.05;color:#0f3d3e;font-variant-numeric:tabular-nums}
 
 .sh-meta{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3mm;margin-top:5mm}
 .sh-box{border:.3mm solid #bdbdbd;border-radius:2mm;padding:2.2mm 3mm}
-.sh-box span{display:block;font-size:2.9mm;color:#555;margin-bottom:.6mm}
-.sh-box b{display:block;font-size:3.8mm;font-weight:700;font-variant-numeric:tabular-nums}
+.sh-box span{display:block;font-size:calc(2.9mm * var(--k,1));color:#555;margin-bottom:.6mm}
+.sh-box b{display:block;font-size:calc(3.8mm * var(--k,1));font-weight:700;font-variant-numeric:tabular-nums}
 
 .sh-staff{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3mm;margin-top:3mm}
-.sh-staff .sh-box b{font-size:4.2mm}
+.sh-staff .sh-box b{font-size:calc(4.2mm * var(--k,1))}
 
 .sh-amt{margin-top:6mm;border-collapse:collapse;width:100%}
-.sh-amt th,.sh-amt td{border:.3mm solid #bdbdbd;padding:3mm 3.5mm;font-size:4mm}
+.sh-amt th,.sh-amt td{border:.3mm solid #bdbdbd;padding:3mm 3.5mm;font-size:calc(4mm * var(--k,1))}
 .sh-amt th{text-align:start;font-weight:600;background:#f4f2ec;width:52%}
 .sh-amt td{text-align:end;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
-.sh-amt tr.due th,.sh-amt tr.due td{background:#0f3d3e;color:#fff;font-weight:800;font-size:4.6mm}
-.sh-foot{margin-top:7mm;display:flex;justify-content:space-between;align-items:flex-end;gap:4mm;font-size:3mm;color:#555}
+.sh-amt tr.due th,.sh-amt tr.due td{background:#0f3d3e;color:#fff;font-weight:800;font-size:calc(4.6mm * var(--k,1))}
+.sh-foot{margin-top:7mm;display:flex;justify-content:space-between;align-items:flex-end;gap:4mm;font-size:calc(3mm * var(--k,1));color:#555}
 .sh-sign{display:flex;gap:8mm}
-.sh-sign div{border-top:.3mm solid #999;padding-top:1.5mm;min-width:32mm;text-align:center;font-size:3mm;color:#555}
+.sh-sign div{border-top:.3mm solid #999;padding-top:1.5mm;min-width:32mm;text-align:center;font-size:calc(3mm * var(--k,1));color:#555}
 
 /* A5 tweaks */
-.sheet.a5 .sh-shop{font-size:6mm}
-.sheet.a5 .sh-serial .num{font-size:6.6mm}
-.sheet.a5 .sh-box b{font-size:3.3mm}
-.sheet.a5 .sh-staff .sh-box b{font-size:3.6mm}
-.sheet.a5 .sh-amt th,.sheet.a5 .sh-amt td{font-size:3.5mm;padding:2.4mm 3mm}
-.sheet.a5 .sh-amt tr.due th,.sheet.a5 .sh-amt tr.due td{font-size:4mm}
+.sheet.a5 .sh-shop{font-size:calc(6mm * var(--k,1))}
+.sheet.a5 .sh-serial .num{font-size:calc(6.6mm * var(--k,1))}
+.sheet.a5 .sh-box b{font-size:calc(3.3mm * var(--k,1))}
+.sheet.a5 .sh-staff .sh-box b{font-size:calc(3.6mm * var(--k,1))}
+.sheet.a5 .sh-amt th,.sheet.a5 .sh-amt td{font-size:calc(3.5mm * var(--k,1));padding:2.4mm 3mm}
+.sheet.a5 .sh-amt tr.due th,.sheet.a5 .sh-amt tr.due td{font-size:calc(4mm * var(--k,1))}
 .sheet.a5 .sh-head{padding-bottom:2.4mm}
 .sheet.a5 .sh-meta{margin-top:4mm}
 .sheet.a5 .sh-amt{margin-top:5mm}
@@ -215,39 +225,39 @@ a{color:var(--brand2)}
 
 
 /* A4 roomier typography */
-.sheet.a4 .sh-shop{font-size:9mm}
-.sheet.a4 .sh-sub{font-size:4mm;margin-top:1.4mm}
+.sheet.a4 .sh-shop{font-size:calc(9mm * var(--k,1))}
+.sheet.a4 .sh-sub{font-size:calc(4mm * var(--k,1));margin-top:1.4mm}
 .sheet.a4 .sh-serial{padding:3mm 5mm;border-width:.5mm}
-.sheet.a4 .sh-serial .lbl{font-size:3.4mm}
-.sheet.a4 .sh-serial .num{font-size:10mm}
+.sheet.a4 .sh-serial .lbl{font-size:calc(3.4mm * var(--k,1))}
+.sheet.a4 .sh-serial .num{font-size:calc(10mm * var(--k,1))}
 .sheet.a4 .sh-head{padding-bottom:4mm}
 .sheet.a4 .sh-meta{margin-top:7mm;gap:4mm}
 .sheet.a4 .sh-staff{margin-top:4mm;gap:4mm}
 .sheet.a4 .sh-box{padding:3mm 4mm}
-.sheet.a4 .sh-box span{font-size:3.4mm;margin-bottom:1mm}
-.sheet.a4 .sh-box b{font-size:4.6mm}
-.sheet.a4 .sh-staff .sh-box b{font-size:5mm}
+.sheet.a4 .sh-box span{font-size:calc(3.4mm * var(--k,1));margin-bottom:1mm}
+.sheet.a4 .sh-box b{font-size:calc(4.6mm * var(--k,1))}
+.sheet.a4 .sh-staff .sh-box b{font-size:calc(5mm * var(--k,1))}
 .sheet.a4 .sh-amt{margin-top:9mm}
-.sheet.a4 .sh-amt th,.sheet.a4 .sh-amt td{font-size:4.6mm;padding:4.2mm 4.5mm}
-.sheet.a4 .sh-amt tr.due th,.sheet.a4 .sh-amt tr.due td{font-size:5.4mm}
-.sheet.a4 .sh-foot{margin-top:12mm;font-size:3.4mm}
+.sheet.a4 .sh-amt th,.sheet.a4 .sh-amt td{font-size:calc(4.6mm * var(--k,1));padding:4.2mm 4.5mm}
+.sheet.a4 .sh-amt tr.due th,.sheet.a4 .sh-amt tr.due td{font-size:calc(5.4mm * var(--k,1))}
+.sheet.a4 .sh-foot{margin-top:12mm;font-size:calc(3.4mm * var(--k,1))}
 
 /* thermal 80mm */
-.sheet.thermal{font-size:3.3mm;line-height:1.5}
-.th-shop{text-align:center;font-size:4.6mm;font-weight:800;color:#000}
-.th-sub{text-align:center;font-size:3.1mm;margin-bottom:1.5mm}
+.sheet.thermal{font-size:calc(3.3mm * var(--k,1));line-height:1.5}
+.th-shop{text-align:center;font-size:calc(4.6mm * var(--k,1));font-weight:800;color:#000}
+.th-sub{text-align:center;font-size:calc(3.1mm * var(--k,1));margin-bottom:1.5mm}
 .th-hr{border:0;border-top:.3mm dashed #000;margin:2mm 0}
-.th-line{display:flex;justify-content:space-between;gap:3mm;font-size:3.2mm}
+.th-line{display:flex;justify-content:space-between;gap:3mm;font-size:calc(3.2mm * var(--k,1))}
 .th-line span{color:#222}
 .th-line b{font-weight:700;font-variant-numeric:tabular-nums;text-align:end}
 .th-serial{text-align:center;margin:1.5mm 0 2mm}
-.th-serial .lbl{font-size:3mm}
-.th-serial .num{font-size:6.5mm;font-weight:800;font-variant-numeric:tabular-nums}
-.th-amt .th-line{font-size:3.6mm;margin:1mm 0}
-.th-amt .th-line.total b{font-size:4.2mm}
+.th-serial .lbl{font-size:calc(3mm * var(--k,1))}
+.th-serial .num{font-size:calc(6.5mm * var(--k,1));font-weight:800;font-variant-numeric:tabular-nums}
+.th-amt .th-line{font-size:calc(3.6mm * var(--k,1));margin:1mm 0}
+.th-amt .th-line.total b{font-size:calc(4.2mm * var(--k,1))}
 .th-amt .th-line.due{border-top:.3mm solid #000;border-bottom:.3mm solid #000;padding:1.4mm 0;margin-top:1.5mm;font-weight:800}
-.th-amt .th-line.due b{font-size:5mm}
-.th-thanks{text-align:center;font-size:3.1mm;margin-top:2.5mm}
+.th-amt .th-line.due b{font-size:calc(5mm * var(--k,1))}
+.th-thanks{text-align:center;font-size:calc(3.1mm * var(--k,1));margin-top:2.5mm}
 
 @media print{
   html,body{background:#fff !important;margin:0 !important;padding:0 !important}
@@ -256,3 +266,12 @@ a{color:var(--brand2)}
   .sheet{box-shadow:none !important;border-radius:0 !important;transform:none !important}
   .sheet.a4,.sheet.a5,.sheet.thermal{min-height:0}
 }
+
+.sheet-in{transform:translate(var(--dx,0mm),var(--dy,0mm))}
+.sheet,.sheet *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.gridlayer{position:absolute;inset:0;pointer-events:none;z-index:5}
+.gridlayer i{position:absolute;background:rgba(220,38,38,.45)}
+.gridlayer i.v{top:0;bottom:0;width:.2mm}
+.gridlayer i.h{left:0;right:0;height:.2mm}
+.gridlayer b{position:absolute;font-size:2.4mm;color:rgba(220,38,38,.85);font-weight:600;font-family:system-ui,sans-serif}
+@media print{.gridlayer i{background:rgba(220,38,38,.55)}}
