@@ -317,6 +317,7 @@
           '<button data-filter="open" class="' + (view.filter === 'open' ? 'on' : '') + '">غير مسلَّمة</button>' +
           '<button data-filter="done" class="' + (view.filter === 'done' ? 'on' : '') + '">مسلَّمة</button>' +
         '</div>' +
+        '<div class="row-btns" style="margin-bottom:10px"><button class="btn ghost" data-act="delivnew">تسليم برقم</button></div>' +
         '<div class="search"><span class="ico">🔍</span>' +
           '<input id="q" type="search" inputmode="search" placeholder="ابحث بالسيريال أو الرقم الأصلي أو الاسم أو الجوال" value="' + esc(view.q) + '"></div>' +
         '<div id="listBox">' + listHTML() + '</div>' +
@@ -1466,9 +1467,54 @@
       by: d.by || ''
     };
   }
+  function delivMatches(q) {
+    var raw = String(q || '').trim().toLowerCase();
+    var digits = normPhone(raw);
+    if (raw.length < 2) return [];
+    return S.invoices.filter(function (x) {
+      var o = String(x.origNo || '').toLowerCase();
+      var s = String(x.serial || '');
+      var p = String(x.phone || '');
+      return (o && o.indexOf(raw) > -1) || (s && s.indexOf(raw) > -1) ||
+        (digits && p.indexOf(digits) > -1) || (p && p.indexOf(raw) > -1);
+    }).sort(function (a, b) { return num(b.serial) - num(a.serial); });
+  }
+  function delivSearchHTML() {
+    return '<div class="sect"><h3>تسليم برقم</h3><div class="body">' +
+      '<div class="field"><label for="d_q">دوّر برقم الفاتورة الأصلي أو سيريال البرنامج أو جوال الزبونة</label>' +
+      '<input id="d_q" inputmode="search" autocomplete="off" placeholder="مثال: 1204 أو 12345 أو 0551234567"></div>' +
+      '<div id="d_res"></div></div></div>';
+  }
+  function bindDelivSearch() {
+    var q = document.getElementById('d_q'), box = document.getElementById('d_res');
+    if (!q || !box) return;
+    function paint() {
+      var raw = String(q.value || '').trim();
+      if (raw.length < 2) { box.innerHTML = '<p class="note">اكتب رقم الفاتورة أو السيريال أو جوال الزبونة.</p>'; return; }
+      var arr = delivMatches(raw);
+      if (!arr.length) { box.innerHTML = '<p class="note">مفيش فاتورة بالرقم ده.</p>'; return; }
+      box.innerHTML = arr.slice(0, 15).map(function (x) {
+        return '<button class="dayrow" data-act="delivpick" data-id="' + x.id + '">' +
+          '<span class="dd"><b>#' + esc(invNo(x)) + (x.cust ? ' · ' + esc(x.cust) : '') + '</b>' +
+            '<i>سيريال ' + esc(x.serial) + (x.phone ? ' · ' + esc(x.phone) : '') + '</i></span>' +
+          '<span class="dn">' + hijri(x.invDate) + ' هـ</span>' +
+          '<span class="dm">' + money(remaining(x)) + '</span>' +
+          '<span class="ds ' + (isDelivered(x) ? 'ok' : '') + '">' + (isDelivered(x) ? 'مسلَّمة' : 'مفتوحة') + '</span>' +
+          '</button>';
+      }).join('');
+    }
+    q.addEventListener('input', paint);
+    paint();
+  }
   function renderDeliv() {
-    var inv = getInv(view.id);
-    if (!inv) { backToList(); return; }
+    var inv = view.id ? getInv(view.id) : null;
+    if (!inv) {
+      app.innerHTML = topbar('<button class="icon-btn" id="back" aria-label="رجوع">✕</button>') +
+        '<main class="wrap narrow">' + delivSearchHTML() + '</main>';
+      document.getElementById('back').addEventListener('click', backToList);
+      bindDelivSearch();
+      return;
+    }
     var d = delivInfo(inv);
     var rem = remaining(inv);
     var today = todayISO();
@@ -1476,6 +1522,7 @@
     var initPaid = isDelivered(inv) ? d.paid : rem;
     app.innerHTML = topbar('<button class="icon-btn" id="back" aria-label="رجوع">✕</button>') +
       '<main class="wrap narrow">' +
+        delivSearchHTML() +
         '<div class="card form">' +
           '<div class="hd"><h2>تسليم فاتورة رقم ' + esc(inv.serial) + '</h2>' +
             '<p>' + esc(inv.cust || 'زبونة') + (inv.phone ? ' — ' + esc(inv.phone) : '') +
@@ -1531,6 +1578,7 @@
       if (goPrint) { view.name = 'dprint'; view.size = 'a4'; render(); }
       else { backToList(); }
     }
+    bindDelivSearch();
     document.getElementById('back').addEventListener('click', backToList);
     document.getElementById('d_cancel').addEventListener('click', backToList);
     document.getElementById('d_save').addEventListener('click', function () { save(false); });
@@ -1673,6 +1721,8 @@
     else if (act === 'edit') { openForm(id); }
     else if (act === 'send') { view.name = 'send'; view.id = id; render(); }
     else if (act === 'deliv') { view.name = 'deliv'; view.id = id; render(); }
+    else if (act === 'delivnew') { view.name = 'deliv'; view.id = null; render(); }
+    else if (act === 'delivpick') { view.name = 'deliv'; view.id = id; render(); }
     else if (act === 'dprint') { view.name = 'dprint'; view.id = id; view.size = 'a4'; render(); }
     else if (act === 'logout') { logout(); }
     else if (act === 'tab') {
