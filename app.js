@@ -79,6 +79,49 @@
     catch (e) { toast('مش قادر أحفظ على الجهاز — المساحة ممكن تكون مليانة'); }
   }
 
+  /* ---------------- طابعة الفواتير (برنامج سطح المكتب) ---------------- */
+  var PRN_PORTS = [7788, 7789, 7790];
+  var prnPort = 0;
+  function prnFind() {
+    if (prnPort) return Promise.resolve(prnPort);
+    if (!window.fetch) return Promise.resolve(0);
+    return new Promise(function (res) {
+      var i = 0;
+      (function next() {
+        if (i >= PRN_PORTS.length) return res(0);
+        var port = PRN_PORTS[i++];
+        var done = false;
+        var t = setTimeout(function () { if (!done) { done = true; next(); } }, 1200);
+        fetch('http://127.0.0.1:' + port + '/ping', { cache: 'no-store' })
+          .then(function (r) { return r.ok ? r.json() : null; })
+          .then(function (j) {
+            if (done) return;
+            done = true; clearTimeout(t);
+            if (j && j.app === 'fatoura') { prnPort = port; res(port); } else { next(); }
+          })
+          .catch(function () { if (done) return; done = true; clearTimeout(t); next(); });
+      })();
+    });
+  }
+  function prnSend(list) {
+    var arr = (list || []).filter(function (x) { return x && x.id; }).slice(-500);
+    if (!arr.length) return Promise.resolve({ ok: false, reason: 'empty' });
+    return prnFind().then(function (port) {
+      if (!port) return { ok: false, reason: 'noprinter' };
+      return fetch('http://127.0.0.1:' + port + '/push', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ invoices: arr })
+      }).then(function (r) { return r.json(); })
+        .then(function (j) { return { ok: !!(j && j.ok), count: (j && j.saved) || 0 }; })
+        .catch(function () { prnPort = 0; return { ok: false, reason: 'fail' }; });
+    });
+  }
+  function prnPushOne(inv) {
+    if (!inv || !inv.id) return;
+    prnSend([inv]).catch(function () {});
+  }
+
   /* ---------------- helpers ---------------- */
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
@@ -579,6 +622,7 @@
         saved = inv;
       }
       persist();
+      prnPushOne(saved);
       view.name = 'preview'; view.id = saved.id; view.size = 'a4';
       render();
       toast('تم الحفظ — سيريال #' + saved.serial);
@@ -1089,6 +1133,11 @@
           '<p class="note" style="margin-top:0">لو بتطبع على ورق فواتير مطبوع جاهز، اضبط إزاحة كل قالب (A4 / A5 / حراري على A4 / حراري 80مم) وحجم الخط من هنا — كل قالب بيتحفظ لوحده.</p>' +
           '<button class="btn ghost" id="calibOpen">فتح معايرة الطباعة</button>' +
         '</div></div>' +
+        '<div class="sect"><h3>طابعة الفواتير على الكمبيوتر</h3><div class="body">' +
+          '<p class="note" style="margin-top:0">لو برنامج «طابعة الفواتير» مفتوح على نفس الكمبيوتر، كل فاتورة بتتسجل هنا بتوصل عليه لوحدها وبتفتح جاهزة للطباعة.</p>' +
+          '<button class="btn ghost" id="prnAll">إرسال كل الفواتير للطابعة</button>' +
+          '<p class="note" id="prnHint">بيدوّر على الطابعة…</p>' +
+        '</div></div>' +
         '<div class="sect"><h3>النسخ الاحتياطي</h3><div class="body">' +
           '<div class="row-btns">' +
             '<button class="btn primary" id="expBtn">نسخة احتياطية (JSON + Excel)</button>' +
@@ -1133,6 +1182,23 @@
       toast('تم حفظ الإعدادات');
       backToList();
     });
+    var prnBtn = document.getElementById('prnAll');
+    if (prnBtn) {
+      prnBtn.addEventListener('click', function () {
+        var hint = document.getElementById('prnHint');
+        hint.textContent = 'بيبعت ' + S.invoices.length + ' فاتورة…';
+        prnSend(S.invoices).then(function (r) {
+          hint.textContent = r.ok
+            ? ('اتبعت ' + r.count + ' فاتورة للطابعة ✓')
+            : 'الطابعة مش مفتوحة على الكمبيوتر ده — افتح برنامج «طابعة الفواتير» الأول.';
+          if (r.ok) toast('اتبعت للطابعة');
+        });
+      });
+      prnFind().then(function (p) {
+        var hint = document.getElementById('prnHint');
+        if (hint) hint.textContent = p ? 'الطابعة متصلة ✓' : 'الطابعة مش مفتوحة دلوقتي — افتح برنامج «طابعة الفواتير» على الكمبيوتر.';
+      });
+    }
     var ib = document.getElementById('installBtn');
     ib.addEventListener('click', function () {
       if (deferredPrompt) {
@@ -1834,6 +1900,7 @@
       if (!inv.delivPlan && inv.delivDate && inv.delivDate !== iso) inv.delivPlan = inv.delivDate;
       inv.delivDate = iso;
       persist();
+      prnPushOne(inv);
       toast('تم تسجيل التسليم');
       if (goPrint) { view.name = 'dprint'; view.size = 'a4'; render(); }
       else { backToList(); }
